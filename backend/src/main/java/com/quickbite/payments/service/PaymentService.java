@@ -14,19 +14,20 @@ import com.quickbite.payments.entity.WebhookEvent;
 import com.quickbite.payments.repository.PaymentRepository;
 import com.quickbite.payments.repository.WebhookEventRepository;
 import com.quickbite.payments.security.WebhookSecurityUtil;
-import com.stripe.exception.StripeException;
-import com.stripe.model.PaymentIntent;
-import com.stripe.model.Refund;
-import com.stripe.param.PaymentIntentCaptureParams;
-import com.stripe.param.PaymentIntentCreateParams;
-import com.stripe.param.RefundCreateParams;
+import com.razorpay.RazorpayClient;
+import com.razorpay.RazorpayException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.json.JSONObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -44,6 +45,9 @@ public class PaymentService {
     private final PaymentProperties paymentProperties;
     private final ObjectMapper objectMapper;
     private final WebhookEventProcessor webhookEventProcessor;
+
+    @Autowired(required = false)
+    private RazorpayClient razorpayClient;
 
     // Metrics
     private final Counter paymentIntentCounter;
@@ -83,7 +87,7 @@ public class PaymentService {
      * @return PaymentIntentResponse with client secret
      */
     @Transactional
-    @CircuitBreaker(name = "stripe", fallbackMethod = "createPaymentIntentFallback")
+    @CircuitBreaker(name = "razorpay", fallbackMethod = "createPaymentIntentFallback")
     public PaymentIntentResponse createPaymentIntent(PaymentIntentRequest request) {
         log.info("Creating payment intent for order {} with currency {}", request.getOrderId(), request.getCurrency());
 
@@ -105,37 +109,38 @@ public class PaymentService {
         String currency = (request.getCurrency() != null && !request.getCurrency().isBlank())
                 ? request.getCurrency() : "INR";
 
-        // 3. Decide payment path: CARD/UPI (Stripe) vs COD (offline)
+        // 3. Decide payment path: CARD/UPI (Razorpay) vs COD (offline)
         boolean isCOD = order.getPaymentMethod() == PaymentMethod.CASH_ON_DELIVERY;
         boolean isUPI = order.getPaymentMethod() == PaymentMethod.UPI;
         boolean isCard = order.getPaymentMethod() == PaymentMethod.CARD;
         String providerPaymentId;
-        String clientSecret = null;
+        String clientSecret = null; // repurposed: stores Razorpay order_id for frontend
 
-        if ((isCard || isUPI) && isStripeConfigured()) {
-            // -- Real Stripe PaymentIntent (card element handles all online payments) --
+        if ((isCard || isUPI) && isRazorpayConfigured()) {
+            // -- Real Razorpay Order creation --
             try {
-                PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
-                        .setAmount(amountCents)
-                        .setCurrency(currency.toLowerCase())
-                        .addPaymentMethodType("card")
-                        .build();
-                PaymentIntent stripePI = PaymentIntent.create(params);
-                providerPaymentId = stripePI.getId();
-                clientSecret = stripePI.getClientSecret();
-                log.info("Stripe PaymentIntent created: {}", providerPaymentId);
-            } catch (StripeException e) {
-                log.error("Stripe API error creating payment intent", e);
-                throw new RuntimeException("Payment gateway error: " + e.getUserMessage(), e);
+                JSONObject orderRequest = new JSONObject();
+                orderRequest.put("amount", amountCents); // amount in smallest currency unit (paise for INR)
+                orderRequest.put("currency", currency.toUpperCase());
+                orderRequest.put("receipt", "order_" + order.getId().toString().substring(0, 8));
+
+                com.razorpay.Order razorpayOrder = razorpayClient.orders.create(orderRequest);
+                String razorpayOrderId = razorpayOrder.get("id");
+                providerPaymentId = "rzp_pending_" + razorpayOrderId;
+                clientSecret = razorpayOrderId; // frontend uses this to open Razorpay checkout
+                log.info("Razorpay Order created: {}", razorpayOrderId);
+            } catch (RazorpayException e) {
+                log.error("Razorpay API error creating order", e);
+                throw new RuntimeException("Payment gateway error: " + e.getMessage(), e);
             }
         } else if (isCOD) {
             providerPaymentId = "cod_" + UUID.randomUUID();
-            log.info("COD payment — no Stripe intent needed");
+            log.info("COD payment — no Razorpay order needed");
         } else {
-            // Stripe not configured — stub fallback
+            // Razorpay not configured — stub fallback
             providerPaymentId = "stub_pi_" + UUID.randomUUID();
             clientSecret = "stub_secret_" + providerPaymentId;
-            log.warn("Stripe not configured — using stub payment ID");
+            log.warn("Razorpay not configured — using stub payment ID");
         }
 
         // 4. Create payment record in DB
@@ -143,7 +148,7 @@ public class PaymentService {
                 .order(order)
                 .providerPaymentId(providerPaymentId)
                 .clientSecret(clientSecret)
-                .provider(isStripeConfigured() ? "stripe" : "stub")
+                .provider(isRazorpayConfigured() ? "razorpay" : "stub")
                 .status(PaymentStatus.PENDING)
                 .amountCents(amountCents)
                 .currency(currency)
@@ -335,73 +340,154 @@ public class PaymentService {
     }
 
     /**
-     * Helper: Create provider payment intent (stub - replace with SDK call).
-     * @deprecated Stripe calls are now inlined in createPaymentIntent().
+     * Verify Razorpay payment after frontend checkout.
+     * Validates signature, marks payment as CAPTURED, and updates order.
      */
-    @SuppressWarnings("unused")
-    private String createProviderPaymentIntent(Long amountCents, String currency) {
-        return "stub_pi_" + UUID.randomUUID().toString();
+    @Transactional
+    public PaymentIntentResponse verifyRazorpayPayment(String razorpayPaymentId, String razorpayOrderId, String razorpaySignature) {
+        log.info("Verifying Razorpay payment: paymentId={}, orderId={}", razorpayPaymentId, razorpayOrderId);
+
+        // 1. Verify HMAC signature
+        String generatedSignature = generateRazorpaySignature(razorpayOrderId + "|" + razorpayPaymentId);
+        if (!generatedSignature.equals(razorpaySignature)) {
+            log.error("Razorpay signature verification failed for order {}", razorpayOrderId);
+            throw new SecurityException("Payment verification failed — invalid signature");
+        }
+
+        // 2. Find payment by clientSecret (which stores razorpay order_id)
+        Payment payment = paymentRepository.findByClientSecret(razorpayOrderId)
+                .orElseThrow(() -> new IllegalArgumentException("Payment not found for Razorpay order: " + razorpayOrderId));
+
+        if (payment.getStatus() == PaymentStatus.CAPTURED) {
+            log.info("Payment already captured for Razorpay order {}", razorpayOrderId);
+            return mapToResponse(payment);
+        }
+
+        // 3. Update payment with real Razorpay payment ID and mark CAPTURED
+        payment.setProviderPaymentId(razorpayPaymentId);
+        payment.setStatus(PaymentStatus.CAPTURED);
+        payment.setPaidAt(OffsetDateTime.now());
+        paymentRepository.save(payment);
+
+        paymentSuccessCounter.increment();
+
+        // 4. Update order payment status
+        if (payment.getOrder() != null) {
+            Order order = payment.getOrder();
+            order.setPaymentStatus(PaymentStatus.CAPTURED);
+            orderRepository.save(order);
+            log.info("Order {} payment verified and captured via Razorpay", order.getId());
+        }
+
+        return mapToResponse(payment);
+    }
+
+    /**
+     * Generate HMAC-SHA256 signature for Razorpay verification.
+     */
+    private String generateRazorpaySignature(String data) {
+        try {
+            String secret = paymentProperties.getApiSecret();
+            Mac mac = Mac.getInstance("HmacSHA256");
+            SecretKeySpec secretKeySpec = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            mac.init(secretKeySpec);
+            byte[] hash = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : hash) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate Razorpay signature", e);
+        }
+    }
+
+    /**
+     * Create a standalone Razorpay order (for subscriptions, gift cards, etc.).
+     * Returns the Razorpay order ID and amount.
+     */
+    public JSONObject createRazorpayOrder(long amountCents, String currency, String receipt) {
+        if (!isRazorpayConfigured()) {
+            throw new IllegalStateException("Razorpay is not configured");
+        }
+        try {
+            JSONObject orderRequest = new JSONObject();
+            orderRequest.put("amount", amountCents);
+            orderRequest.put("currency", currency != null ? currency.toUpperCase() : "INR");
+            orderRequest.put("receipt", receipt);
+
+            com.razorpay.Order rzpOrder = razorpayClient.orders.create(orderRequest);
+            String orderId = rzpOrder.get("id");
+
+            JSONObject result = new JSONObject();
+            result.put("razorpayOrderId", orderId);
+            result.put("amountCents", amountCents);
+            result.put("currency", currency != null ? currency.toUpperCase() : "INR");
+            log.info("Razorpay standalone order created: {} for {} {}", orderId, amountCents, currency);
+            return result;
+        } catch (RazorpayException e) {
+            log.error("Razorpay error creating standalone order", e);
+            throw new RuntimeException("Payment gateway error: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Verify a standalone Razorpay payment signature (for subscriptions/gift cards).
+     * Returns true if valid.
+     */
+    public boolean verifyRazorpaySignature(String razorpayPaymentId, String razorpayOrderId, String razorpaySignature) {
+        String generatedSignature = generateRazorpaySignature(razorpayOrderId + "|" + razorpayPaymentId);
+        return generatedSignature.equals(razorpaySignature);
+    }
+
+    /**
+     * Check if Razorpay is configured (API key looks valid).
+     */
+    public boolean isRazorpayConfigured() {
+        return razorpayClient != null;
     }
 
     /**
      * Circuit breaker fallback for payment intent creation.
-     * Returns a degraded response (stub) so the order can still be placed.
      */
     @SuppressWarnings("unused")
     private PaymentIntentResponse createPaymentIntentFallback(PaymentIntentRequest request, Throwable t) {
-        log.error("Payment service circuit breaker OPEN — falling back to stub for order {}: {}", request.getOrderId(), t.getMessage());
+        log.error("Payment service circuit breaker OPEN — falling back for order {}: {}", request.getOrderId(), t.getMessage());
         paymentFailedCounter.increment();
         throw new RuntimeException("Payment gateway is temporarily unavailable. Please try again shortly.", t);
     }
 
     /**
-     * Check if Stripe is configured (API key looks valid).
-     */
-    private boolean isStripeConfigured() {
-        String apiKey = paymentProperties.getApiKey();
-        return apiKey != null && (apiKey.startsWith("sk_test_") || apiKey.startsWith("sk_live_"));
-    }
-
-    /**
-     * Helper: Capture provider payment via Stripe.
+     * Helper: Capture provider payment (Razorpay auto-captures on checkout).
      */
     private void captureProviderPayment(String providerPaymentId, Long amountCents) {
-        if (!isStripeConfigured() || !providerPaymentId.startsWith("pi_")) {
-            log.info("Skipping Stripe capture for non-Stripe payment: {}", providerPaymentId);
+        if (!isRazorpayConfigured() || providerPaymentId.startsWith("cod_") || providerPaymentId.startsWith("stub_")) {
+            log.info("Skipping Razorpay capture for non-Razorpay payment: {}", providerPaymentId);
             return;
         }
-        try {
-            PaymentIntent pi = PaymentIntent.retrieve(providerPaymentId);
-            if ("requires_capture".equals(pi.getStatus())) {
-                PaymentIntentCaptureParams params = amountCents != null
-                        ? PaymentIntentCaptureParams.builder().setAmountToCapture(amountCents).build()
-                        : PaymentIntentCaptureParams.builder().build();
-                pi.capture(params);
-            }
-            log.info("Stripe capture completed for: {}", providerPaymentId);
-        } catch (StripeException e) {
-            log.error("Stripe capture failed for {}: {}", providerPaymentId, e.getMessage(), e);
-        }
+        // Razorpay payments in checkout mode are auto-captured.
+        // For manual capture, use: razorpayClient.payments.capture(paymentId, options)
+        log.info("Razorpay payment auto-captured: {}", providerPaymentId);
     }
 
     /**
-     * Helper: Refund provider payment via Stripe.
+     * Helper: Refund provider payment via Razorpay.
      */
     private void refundProviderPayment(String providerPaymentId, Long amountCents, String reason) {
-        if (!isStripeConfigured() || !providerPaymentId.startsWith("pi_")) {
-            log.info("Skipping Stripe refund for non-Stripe payment: {}", providerPaymentId);
+        if (!isRazorpayConfigured() || providerPaymentId.startsWith("cod_") || providerPaymentId.startsWith("stub_") || providerPaymentId.startsWith("rzp_pending_")) {
+            log.info("Skipping Razorpay refund for non-Razorpay payment: {}", providerPaymentId);
             return;
         }
         try {
-            RefundCreateParams.Builder paramsBuilder = RefundCreateParams.builder()
-                    .setPaymentIntent(providerPaymentId);
+            JSONObject refundRequest = new JSONObject();
             if (amountCents != null && amountCents > 0) {
-                paramsBuilder.setAmount(amountCents);
+                refundRequest.put("amount", amountCents);
             }
-            Refund.create(paramsBuilder.build());
-            log.info("Stripe refund completed for: {}", providerPaymentId);
-        } catch (StripeException e) {
-            log.error("Stripe refund failed for {}: {}", providerPaymentId, e.getMessage(), e);
+            if (reason != null) {
+                refundRequest.put("notes", new JSONObject().put("reason", reason));
+            }
+            razorpayClient.payments.refund(providerPaymentId, refundRequest);
+            log.info("Razorpay refund completed for: {}", providerPaymentId);
+        } catch (RazorpayException e) {
+            log.error("Razorpay refund failed for {}: {}", providerPaymentId, e.getMessage(), e);
         }
     }
 

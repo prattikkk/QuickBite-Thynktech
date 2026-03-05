@@ -51,12 +51,26 @@ public class VendorCacheService {
         return toPageMap(vendorPage);
     }
 
-    @CacheEvict(value = {"vendors", "vendorSearch"}, allEntries = true)
+    @Cacheable(value = "vendorCuisine", key = "#cuisineType + '-' + #page + '-' + #size")
+    public Map<String, Object> listByCuisine(String cuisineType, int page, int size) {
+        var pageable = PageRequest.of(page, size, Sort.by("rating").descending());
+        Page<Vendor> vendorPage = vendorRepository.findByCuisineTypeIgnoreCaseAndActiveTrue(cuisineType, pageable);
+        return toPageMap(vendorPage);
+    }
+
+    @Cacheable(value = "vendorType", key = "#vendorType + '-' + #page + '-' + #size")
+    public Map<String, Object> listByVendorType(String vendorType, int page, int size) {
+        var pageable = PageRequest.of(page, size, Sort.by("name").ascending());
+        Page<Vendor> vendorPage = vendorRepository.findByVendorTypeAndActiveTrue(vendorType, pageable);
+        return toPageMap(vendorPage);
+    }
+
+    @CacheEvict(value = {"vendors", "vendorSearch", "vendorType"}, allEntries = true)
     public void evictVendorListCaches() {
         // intentionally empty — annotation does the work
     }
 
-    @CacheEvict(value = {"vendors", "vendorById", "vendorSearch"}, allEntries = true)
+    @CacheEvict(value = {"vendors", "vendorById", "vendorSearch", "vendorType", "vendorCuisine"}, allEntries = true)
     public void evictAllVendorCaches() {
         // intentionally empty — annotation does the work
     }
@@ -77,6 +91,13 @@ public class VendorCacheService {
     }
 
     public VendorResponseDTO toDTO(Vendor vendor) {
+        // Smart ETA calculation: prep time + load factor
+        int baseMins = vendor.getEstimatedDeliveryMins() != null ? vendor.getEstimatedDeliveryMins() : 25;
+        int activeOrders = vendor.getActiveOrderCount() != null ? vendor.getActiveOrderCount() : 0;
+        int loadFactor = activeOrders * 3; // +3 min per active order
+        int etaMin = Math.max(baseMins + loadFactor - 5, 10);
+        int etaMax = baseMins + loadFactor + 10;
+
         return VendorResponseDTO.builder()
                 .id(vendor.getId())
                 .userId(vendor.getUser() != null ? vendor.getUser().getId() : null)
@@ -89,6 +110,16 @@ public class VendorCacheService {
                 .rating(vendor.getRating())
                 .reviewCount(reviewRepository.countByVendorIdAndHiddenFalse(vendor.getId()))
                 .deliveryRadiusKm(vendor.getDeliveryRadiusKm())
+                .imageUrl(vendor.getImageUrl())
+                .cuisineType(vendor.getCuisineType())
+                .estimatedDeliveryMins(vendor.getEstimatedDeliveryMins())
+                .avgPrepTimeMins(vendor.getAvgPrepTimeMins())
+                .activeOrderCount(vendor.getActiveOrderCount())
+                .vendorType(vendor.getVendorType())
+                .isCurrentlyOpen(vendor.getIsCurrentlyOpen())
+                .opensAt(vendor.getOpensAt())
+                .estimatedDeliveryMinutesMin(etaMin)
+                .estimatedDeliveryMinutesMax(etaMax)
                 .active(vendor.getActive())
                 .menuItemCount(vendor.getMenuItems() != null ? vendor.getMenuItems().size() : 0)
                 .createdAt(vendor.getCreatedAt())

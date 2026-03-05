@@ -170,7 +170,7 @@ public class OrderController {
     @Operation(summary = "Reject order", description = "Vendor rejects an order")
     public ResponseEntity<ApiResponse<OrderResponseDTO>> rejectOrder(
             @PathVariable UUID id,
-            @RequestParam String reason,
+            @RequestParam(required = false, defaultValue = "") String reason,
             Authentication authentication
     ) {
         UUID vendorId = extractUserId(authentication);

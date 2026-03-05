@@ -70,13 +70,17 @@ public class ReviewController {
     }
 
     /**
-     * Admin: hide a review.
+     * Admin: hide or unhide a review.
      * PUT /api/admin/reviews/{reviewId}/hide
      */
     @PutMapping("/admin/reviews/{reviewId}/hide")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> hideReview(@PathVariable UUID reviewId) {
-        reviewService.hideReview(reviewId);
-        return ResponseEntity.ok(ApiResponse.success("Review hidden", null));
+    public ResponseEntity<ApiResponse<Void>> hideReview(
+            @PathVariable UUID reviewId,
+            @RequestBody(required = false) java.util.Map<String, Boolean> body) {
+        boolean hide = (body == null || !body.containsKey("hide")) ? true : body.get("hide");
+        reviewService.hideReview(reviewId, hide);
+        String msg = hide ? "Review hidden" : "Review unhidden";
+        return ResponseEntity.ok(ApiResponse.success(msg, null));
     }
 }

@@ -23,4 +23,6 @@ public class OrderItemResponseDTO {
     private Long unitPriceCents;
     private Long totalCents;
     private String specialInstructions;
+    /** 3.6: Per-item note for restaurant (e.g. "no onions") */
+    private String itemNote;
 }

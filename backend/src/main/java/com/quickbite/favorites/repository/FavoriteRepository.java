@@ -13,11 +13,17 @@ public interface FavoriteRepository extends JpaRepository<Favorite, UUID> {
 
     List<Favorite> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    List<Favorite> findByUserIdAndTypeOrderByCreatedAtDesc(UUID userId, String type);
+
     Optional<Favorite> findByUserIdAndVendorId(UUID userId, UUID vendorId);
 
     boolean existsByUserIdAndVendorId(UUID userId, UUID vendorId);
 
+    boolean existsByUserIdAndMenuItemId(UUID userId, UUID menuItemId);
+
     void deleteByUserIdAndVendorId(UUID userId, UUID vendorId);
+
+    void deleteByUserIdAndMenuItemId(UUID userId, UUID menuItemId);
 
     long countByUserId(UUID userId);
 }

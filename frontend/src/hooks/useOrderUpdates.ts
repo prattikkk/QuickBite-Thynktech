@@ -1,8 +1,7 @@
 /**
  * useOrderUpdates hook
- * WebSocket connection for real-time order updates
- * TODO: Implement STOMP WebSocket connection when backend is ready
- * For now, uses polling as fallback
+ * WebSocket connection for real-time order updates via STOMP/SockJS
+ * Falls back to HTTP polling when WS is unavailable
  */
 
 import { useEffect, useRef, useCallback, useState } from 'react';
@@ -18,7 +17,7 @@ interface UseOrderUpdatesOptions {
   enabled?: boolean;
 }
 
-const USE_WEBSOCKET = import.meta.env.VITE_USE_WEBSOCKET === 'true';
+const USE_WEBSOCKET = import.meta.env.VITE_USE_WEBSOCKET !== 'false'; // default ON
 const WS_URL = import.meta.env.VITE_WS_URL || 'http://localhost:8080/ws';
 const POLL_INTERVAL = parseInt(import.meta.env.VITE_POLL_INTERVAL || '5000');
 

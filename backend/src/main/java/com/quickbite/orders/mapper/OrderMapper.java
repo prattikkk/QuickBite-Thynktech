@@ -3,6 +3,8 @@ package com.quickbite.orders.mapper;
 import com.quickbite.orders.dto.OrderCreateDTO;
 import com.quickbite.orders.dto.OrderItemResponseDTO;
 import com.quickbite.orders.dto.OrderResponseDTO;
+import com.quickbite.orders.entity.DeliveryPriority;
+import com.quickbite.orders.entity.DropOffPreference;
 import com.quickbite.orders.entity.Order;
 import com.quickbite.orders.entity.OrderItem;
 import com.quickbite.payments.entity.PaymentStatus;
@@ -83,6 +85,13 @@ public class OrderMapper {
                 .deliveryType(order.getDeliveryType() != null ? order.getDeliveryType().name() : "DELIVERY")
                 .tipCents(order.getTipCents() != null ? order.getTipCents() : 0L)
                 .customerAvatarUrl(order.getCustomer().getAvatarUrl())
+                // Phase 3 fields
+                .deliveryInstructions(order.getDeliveryInstructions())
+                .dropOffPreference(order.getDropOffPreference() != null ? order.getDropOffPreference().name() : null)
+                .deliveryPriority(order.getDeliveryPriority() != null ? order.getDeliveryPriority().name() : "STANDARD")
+                .expressFeeCents(order.getExpressFeeCents() != null ? order.getExpressFeeCents() : 0L)
+                .parentOrderId(order.getParentOrderId())
+                .isSplitChild(order.getIsSplitChild() != null ? order.getIsSplitChild() : false)
                 .build();
     }
 
@@ -95,6 +104,7 @@ public class OrderMapper {
                 .unitPriceCents(item.getPriceCents())
                 .totalCents(item.getPriceCents() * item.getQuantity())
                 .specialInstructions(item.getSpecialInstructions())
+                .itemNote(item.getItemNote())
                 .build();
     }
 

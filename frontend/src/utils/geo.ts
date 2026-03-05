@@ -4,7 +4,7 @@
  * and geocode caching to avoid duplication across components.
  */
 
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
+import { MAPBOX_TOKEN } from './mapbox';
 
 // ── Haversine distance (km) ────────────────────────────────────────
 
@@ -198,17 +198,59 @@ export async function reverseGeocode(
 
 /**
  * Get user's approximate location from IP (fallback when GPS is unavailable).
- * Uses the free ipapi.co service.
+ * Tries multiple free services in parallel for reliability.
  */
 export async function getLocationFromIP(): Promise<{ lat: number; lng: number } | null> {
+  // Try multiple services in parallel — first one to return wins
+  const controllers = [new AbortController(), new AbortController(), new AbortController()];
+
+  const sources: Promise<{ lat: number; lng: number } | null>[] = [
+    // Source 1: ipapi.co
+    fetch('https://ipapi.co/json/', { signal: controllers[0].signal })
+      .then((r) => r.json())
+      .then((d) => (d.latitude && d.longitude ? { lat: d.latitude, lng: d.longitude } : null))
+      .catch(() => null),
+
+    // Source 2: ip-api.com (no HTTPS on free tier, but works on HTTP pages)
+    fetch('http://ip-api.com/json/?fields=lat,lon', { signal: controllers[1].signal })
+      .then((r) => r.json())
+      .then((d) => (d.lat && d.lon ? { lat: d.lat, lng: d.lon } : null))
+      .catch(() => null),
+
+    // Source 3: ipwho.is
+    fetch('https://ipwho.is/', { signal: controllers[2].signal })
+      .then((r) => r.json())
+      .then((d) => (d.latitude && d.longitude ? { lat: d.latitude, lng: d.longitude } : null))
+      .catch(() => null),
+  ];
+
+  // Race: return the first non-null result, with a 6s overall timeout
   try {
-    const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(5000) });
-    const data = await res.json();
-    if (data.latitude && data.longitude) {
-      return { lat: data.latitude, lng: data.longitude };
+    const result = await Promise.race([
+      // Find first successful result
+      (async () => {
+        const results = await Promise.allSettled(sources);
+        for (const r of results) {
+          if (r.status === 'fulfilled' && r.value) return r.value;
+        }
+        return null;
+      })(),
+      // Overall timeout
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
+
+    // Cancel remaining requests
+    controllers.forEach((c) => { try { c.abort(); } catch { /* ignore */ } });
+
+    if (result) {
+      console.info('[geo] IP geolocation resolved:', result);
+    } else {
+      console.warn('[geo] All IP geolocation services failed');
     }
+    return result;
   } catch {
-    // silently ignore
+    controllers.forEach((c) => { try { c.abort(); } catch { /* ignore */ } });
+    console.warn('[geo] IP geolocation error');
+    return null;
   }
-  return null;
 }

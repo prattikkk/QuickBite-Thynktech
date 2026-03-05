@@ -127,15 +127,15 @@ public class DriverReviewService {
     }
 
     /**
-     * Admin hides a review.
+     * Admin hides or unhides a review.
      */
     @Transactional
-    public void hideReview(UUID reviewId) {
+    public void hideReview(UUID reviewId, boolean hide) {
         DriverReview review = driverReviewRepository.findById(reviewId)
                 .orElseThrow(() -> new BusinessException("Driver review not found: " + reviewId));
-        review.setHidden(true);
+        review.setHidden(hide);
         driverReviewRepository.save(review);
-        log.info("Driver review hidden: {}", reviewId);
+        log.info("Driver review {}: {}", hide ? "hidden" : "unhidden", reviewId);
     }
 
     /**

@@ -85,6 +85,12 @@ public interface VendorRepository extends JpaRepository<Vendor, UUID> {
     Long countByActiveTrue();
 
     /**
+     * Find active vendors by cuisine type (case-insensitive).
+     */
+    @Query("SELECT v FROM Vendor v WHERE v.active = true AND LOWER(v.cuisineType) = LOWER(:cuisineType)")
+    Page<Vendor> findByCuisineTypeIgnoreCaseAndActiveTrue(@Param("cuisineType") String cuisineType, Pageable pageable);
+
+    /**
      * Search vendors by name with minimum rating filter.
      *
      * @param searchTerm search term for name
@@ -101,4 +107,16 @@ public interface VendorRepository extends JpaRepository<Vendor, UUID> {
         @Param("minRating") BigDecimal minRating,
         Pageable pageable
     );
+
+    /**
+     * Find active vendors by vendor type (RESTAURANT, GROCERY, SHOP, CAFE).
+     */
+    @Query("SELECT v FROM Vendor v WHERE v.active = true AND UPPER(v.vendorType) = UPPER(:vendorType)")
+    Page<Vendor> findByVendorTypeAndActiveTrue(@Param("vendorType") String vendorType, Pageable pageable);
+
+    /**
+     * Get all distinct cuisine types across active vendors.
+     */
+    @Query("SELECT DISTINCT v.cuisineType FROM Vendor v WHERE v.active = true AND v.cuisineType IS NOT NULL")
+    List<String> findDistinctCuisineTypes();
 }

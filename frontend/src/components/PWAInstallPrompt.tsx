@@ -71,7 +71,7 @@ export default function PWAInstallPrompt() {
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-50 p-4 sm:p-6 pointer-events-none">
-      <div className="max-w-md mx-auto bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-xl shadow-2xl p-4 flex items-center gap-3 pointer-events-auto">
+      <div className="max-w-md mx-auto bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-xl shadow-2xl p-4 flex items-center gap-3 pointer-events-auto">
         {/* app icon */}
         <div className="shrink-0 w-12 h-12 rounded-lg bg-white/20 flex items-center justify-center text-xl font-bold">
           QB
@@ -87,7 +87,7 @@ export default function PWAInstallPrompt() {
             const result = await promptInstall();
             if (result === 'dismissed') setDismissed(true);
           }}
-          className="px-3 py-1.5 bg-white text-orange-600 rounded-lg text-sm font-medium hover:bg-orange-50 transition shrink-0"
+          className="px-3 py-1.5 bg-white text-primary-500 rounded-lg text-sm font-medium hover:bg-primary-50 transition shrink-0"
         >
           Install
         </button>

@@ -57,7 +57,7 @@ public class OrderResponseDTO {
     private String paymentMethod;
     private String providerPaymentId;
 
-    /** Stripe PaymentIntent client secret — only present if online payment is pending. */
+    /** Razorpay Order ID — only present if online payment is pending. Frontend uses to open checkout. */
     private String paymentClientSecret;
     
     // Timestamps
@@ -80,6 +80,14 @@ public class OrderResponseDTO {
     private String deliveryType;
     private Long tipCents;
     private String customerAvatarUrl;
+
+    // Phase 3 (Plan): Order & Checkout Enhancements
+    private String deliveryInstructions;
+    private String dropOffPreference;
+    private String deliveryPriority;
+    private Long expressFeeCents;
+    private java.util.UUID parentOrderId;
+    private Boolean isSplitChild;
 
     @Data
     @Builder

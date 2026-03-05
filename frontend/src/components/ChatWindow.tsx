@@ -105,16 +105,16 @@ export default function ChatWindow({ orderId, otherUserId, otherUserName, roomTy
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-4 w-80 h-96 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-4 w-80 h-96 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
       </div>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg w-80 h-96 flex flex-col border dark:border-gray-700">
+    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg w-80 h-96 flex flex-col border dark:border-gray-700">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-primary-600 text-white rounded-t-lg">
+      <div className="flex items-center justify-between px-4 py-3 bg-primary-500 text-white rounded-t-2xl">
         <div>
           <p className="font-medium text-sm">{otherUserName || 'Chat'}</p>
           <p className="text-xs opacity-75">
@@ -139,21 +139,21 @@ export default function ChatWindow({ orderId, otherUserId, otherUserName, roomTy
           </div>
         )}
         {messages.length === 0 && !error && (
-          <p className="text-center text-gray-400 dark:text-gray-500 text-sm mt-8">No messages yet. Say hello!</p>
+          <p className="text-center text-charcoal/40 dark:text-gray-500 text-sm mt-8">No messages yet. Say hello!</p>
         )}
         {messages.map((msg) => {
           const isMe = msg.senderId === user?.id;
           return (
             <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
               <div
-                className={`max-w-[70%] px-3 py-2 rounded-lg text-sm ${
+                className={`max-w-[70%] px-3 py-2 rounded-xl text-sm ${
                   isMe
-                    ? 'bg-primary-600 text-white rounded-br-none'
-                    : 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-bl-none'
+                    ? 'bg-primary-500 text-white rounded-br-none'
+                    : 'bg-gray-100 dark:bg-gray-700 text-charcoal dark:text-gray-100 rounded-bl-none'
                 }`}
               >
                 <p>{msg.content}</p>
-                <p className={`text-xs mt-1 ${isMe ? 'text-primary-200' : 'text-gray-400'}`}>
+                <p className={`text-xs mt-1 ${isMe ? 'text-primary-200' : 'text-charcoal/40'}`}>
                   {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
@@ -171,13 +171,13 @@ export default function ChatWindow({ orderId, otherUserId, otherUserName, roomTy
           onChange={(e) => setNewMsg(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Type a message..."
-          className="flex-1 px-3 py-2 text-sm border dark:border-gray-600 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+          className="flex-1 px-3 py-2 text-sm border dark:border-gray-600 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white dark:bg-gray-700 text-charcoal dark:text-gray-100"
           disabled={sending}
         />
         <button
           onClick={handleSend}
           disabled={!newMsg.trim() || sending}
-          className="p-2 rounded-full bg-primary-600 text-white disabled:opacity-50 hover:bg-primary-700"
+          className="p-2 rounded-full bg-primary-500 text-white disabled:opacity-50 hover:bg-primary-600"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />

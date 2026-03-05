@@ -46,6 +46,10 @@ public class OrderItem {
     @Column(name = "special_instructions", columnDefinition = "text")
     private String specialInstructions;
 
+    /** 3.6: Per-item note visible to restaurant (e.g. "no onions") */
+    @Column(name = "item_note", columnDefinition = "text")
+    private String itemNote;
+
     @CreationTimestamp
     @Column(name = "created_at", columnDefinition = "timestamptz", updatable = false)
     private OffsetDateTime createdAt;

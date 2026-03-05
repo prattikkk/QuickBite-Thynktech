@@ -83,7 +83,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/health").permitAll()
                 .requestMatchers("/actuator/**").permitAll()
-                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
+                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/api-docs/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/uploads/**").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // WebSocket endpoints (SockJS and native WS handshake uses HTTP upgrade)
@@ -94,6 +94,11 @@ public class SecurityConfig {
                 // Public vendor reviews & rating
                 .requestMatchers(HttpMethod.GET, "/api/vendors/*/reviews").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/vendors/*/rating-summary").permitAll()
+                // Phase 2: Public discovery endpoints
+                .requestMatchers(HttpMethod.GET, "/api/collections/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/offers").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/offers/vendor/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/vendors/type/*").permitAll()
                 
                 // All other endpoints require authentication
                 .anyRequest().authenticated()
@@ -156,11 +161,32 @@ public class SecurityConfig {
 
     /**
      * Configure CORS for frontend integration.
+     *
+     * Uses both explicit allowedOrigins (from config) and allowedOriginPatterns
+     * so that dev/preview servers on varying ports or LAN IPs are accepted.
+     * allowedOriginPatterns supports wildcards such as "http://localhost:*"
+     * and still works with allowCredentials=true (unlike "*" in allowedOrigins).
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList(corsAllowedOrigins.split(",")));
+
+        List<String> origins = Arrays.asList(corsAllowedOrigins.split(","));
+        configuration.setAllowedOrigins(origins);
+
+        // Also allow any localhost port and common private-network patterns so
+        // that browser requests from unlisted dev/preview ports are not rejected
+        // with 403 due to CORS mismatch.
+        configuration.setAllowedOriginPatterns(Arrays.asList(
+            "http://localhost:*",
+            "https://localhost:*",
+            "http://127.0.0.1:*",
+            "http://172.16.213.*:*",
+            "http://172.25.176.*:*",
+            "http://192.168.*.*:*",
+            "capacitor://localhost"
+        ));
+
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);

@@ -109,16 +109,16 @@ public class ReviewService {
     }
 
     /**
-     * Admin: hide a review.
+     * Admin: hide or unhide a review.
      */
     @Transactional
-    public void hideReview(UUID reviewId) {
+    public void hideReview(UUID reviewId, boolean hide) {
         Review review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new BusinessException("Review not found"));
-        review.setHidden(true);
+        review.setHidden(hide);
         reviewRepository.save(review);
         updateVendorRating(review.getVendor().getId());
-        log.info("Review hidden: {}", reviewId);
+        log.info("Review {}: {}", hide ? "hidden" : "unhidden", reviewId);
     }
 
     /**

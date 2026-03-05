@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -27,6 +28,11 @@ public class MenuItemResponseDTO {
     private Integer prepTimeMins;
     private String category;
     private String imageUrl;
+    private List<String> allergens;
+    private List<String> dietaryTags;
+    private Long orderCount;
+    private Boolean isPopular;
+    private Boolean isNew;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 }

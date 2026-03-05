@@ -33,20 +33,17 @@ export interface PagedReviews {
 export const reviewService = {
   /** Submit a review for a delivered order */
   async submitReview(orderId: string, rating: number, comment?: string): Promise<ReviewDTO> {
-    const res = await api.post(`/orders/${orderId}/review`, { rating, comment });
-    return res?.data ?? res;
+    return api.post(`/orders/${orderId}/review`, { rating, comment });
   },
 
   /** Get paginated reviews for a vendor (public) */
   async getVendorReviews(vendorId: string, page = 0, size = 10): Promise<PagedReviews> {
-    const res = await api.get(`/vendors/${vendorId}/reviews`, { params: { page, size } });
-    return res?.data ?? res;
+    return api.get(`/vendors/${vendorId}/reviews`, { params: { page, size } });
   },
 
   /** Get rating summary for a vendor (public) */
   async getRatingSummary(vendorId: string): Promise<RatingSummaryDTO> {
-    const res = await api.get(`/vendors/${vendorId}/rating-summary`);
-    return res?.data ?? res;
+    return api.get(`/vendors/${vendorId}/rating-summary`);
   },
 
   /** Get all vendor reviews across all vendors (admin moderation) */

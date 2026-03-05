@@ -8,12 +8,8 @@ import { VendorDTO, VendorCreateRequest, VendorUpdateRequest } from '../types';
 import { useToastStore } from '../store';
 import MapAddressPicker from '../components/MapAddressPicker';
 import type { PickedLocation } from '../components/MapAddressPicker';
-import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
-
-mapboxgl.accessToken = MAPBOX_TOKEN;
+import { mapboxgl } from '../utils/mapbox';
 
 interface Props {
   vendor: VendorDTO | null;

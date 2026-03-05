@@ -37,6 +37,14 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> findByProviderPaymentId(String providerPaymentId);
 
     /**
+     * Find payment by client secret (stores Razorpay order_id).
+     *
+     * @param clientSecret the client secret / Razorpay order ID
+     * @return Optional containing the payment if found
+     */
+    Optional<Payment> findByClientSecret(String clientSecret);
+
+    /**
      * Find payments by status.
      *
      * @param status the payment status

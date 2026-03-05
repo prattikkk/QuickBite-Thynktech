@@ -183,6 +183,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handle illegal state exceptions (e.g. duplicate subscription, invalid workflow state).
+     */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalStateException(
+            IllegalStateException ex, WebRequest request) {
+        
+        log.warn("Illegal state: {}", ex.getMessage());
+        
+        ApiResponse<Void> response = ApiResponse.error(ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    /**
      * Handle all other exceptions.
      */
     @ExceptionHandler(Exception.class)

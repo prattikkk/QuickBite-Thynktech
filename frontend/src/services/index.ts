@@ -16,3 +16,7 @@ export { default as promoService } from './promo.service';
 export { default as userService } from './user.service';
 export { default as reviewService } from './review.service';
 export { default as deviceService } from './device.service';
+export { default as subscriptionService } from './subscription.service';
+export { default as collectionService } from './collection.service';
+export { default as offerService } from './offer.service';
+export { default as searchService } from './search.service';

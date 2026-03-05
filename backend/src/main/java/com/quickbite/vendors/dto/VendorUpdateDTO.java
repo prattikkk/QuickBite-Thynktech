@@ -23,4 +23,8 @@ public class VendorUpdateDTO {
     private Boolean active;
 
     private BigDecimal deliveryRadiusKm;
+
+    private String imageUrl;
+
+    private String cuisineType;
 }

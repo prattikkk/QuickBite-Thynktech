@@ -41,6 +41,20 @@ public class OrderCreateDTO {
     /** PICKUP or DELIVERY (defaults to DELIVERY if null). */
     private String deliveryType;
 
+    // ── Phase 3 fields ───────────────────────────────────────
+
+    /** 3.2: Detailed delivery instructions (buzzer code, floor, etc.) */
+    private String deliveryInstructions;
+
+    /** 3.2: Drop-off preference — MEET_AT_DOOR / LEAVE_AT_DOOR / MEET_OUTSIDE */
+    private String dropOffPreference;
+
+    /** 3.5: STANDARD or EXPRESS delivery priority */
+    private String deliveryPriority;
+
+    /** 3.6: Per-item notes (overrides per OrderItemDTO.specialInstructions) */
+    // (item-level notes are on OrderItemDTO.specialInstructions)
+
     public enum PaymentMethod {
         CARD,
         UPI,

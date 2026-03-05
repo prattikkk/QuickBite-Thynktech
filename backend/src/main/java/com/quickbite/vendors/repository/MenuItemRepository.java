@@ -107,4 +107,28 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, UUID> {
      * @return Page of menu items
      */
     Page<MenuItem> findByVendorId(UUID vendorId, Pageable pageable);
+
+    /**
+     * Find popular menu items for a vendor (sorted by order count descending).
+     */
+    @Query("SELECT m FROM MenuItem m WHERE m.vendor.id = :vendorId AND m.available = true ORDER BY m.orderCount DESC")
+    List<MenuItem> findPopularByVendorId(@Param("vendorId") UUID vendorId, Pageable pageable);
+
+    /**
+     * Find menu items by dietary tag for a vendor.
+     */
+    @Query(value = "SELECT * FROM menu_items WHERE vendor_id = :vendorId AND available = true AND :tag = ANY(dietary_tags)",
+           nativeQuery = true)
+    List<MenuItem> findByVendorIdAndDietaryTag(@Param("vendorId") UUID vendorId, @Param("tag") String tag);
+
+    /**
+     * Find new menu items (created within last 7 days).
+     */
+    List<MenuItem> findByVendorIdAndIsNewTrue(UUID vendorId);
+
+    /**
+     * Search menu items by name across all vendors (for typeahead suggestions).
+     */
+    @Query("SELECT m FROM MenuItem m WHERE m.available = true AND LOWER(m.name) LIKE LOWER(CONCAT('%', :q, '%'))")
+    List<MenuItem> searchByName(@Param("q") String query, Pageable pageable);
 }

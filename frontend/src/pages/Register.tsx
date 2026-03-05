@@ -88,27 +88,27 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
+    <div className="min-h-screen bg-surface flex items-center justify-center px-4 py-12 pb-20 md:pb-0">
       <div className="max-w-md w-full">
         {/* Email verification notice after successful registration */}
         {registeredEmail ? (
-          <div className="bg-white py-8 px-6 shadow rounded-lg text-center">
+          <div className="bg-white py-8 px-6 shadow-sm rounded-2xl text-center">
             <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
               <svg className="w-8 h-8 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">Check your email</h2>
-            <p className="text-gray-600 mb-4">
+            <h2 className="text-2xl font-extrabold text-charcoal mb-2">Check your email</h2>
+            <p className="text-charcoal/60 mb-4">
               We've sent a verification email to <strong>{registeredEmail}</strong>.
               Please verify your email before you can log in.
             </p>
-            <p className="text-sm text-gray-500 mb-6">
+            <p className="text-sm text-charcoal/50 mb-6">
               Didn't receive the email? Check your spam folder or request a new link.
             </p>
             <Link
               to="/login"
-              className="text-primary-600 hover:text-primary-700 font-medium text-sm"
+              className="text-primary-500 hover:text-primary-600 font-medium text-sm"
             >
               Go to login &rarr;
             </Link>
@@ -116,20 +116,23 @@ export default function Register() {
         ) : (
         <>
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary-600 mb-2">QuickBite</h1>
-          <h2 className="text-2xl font-semibold text-gray-900">Create your account</h2>
-          <p className="text-gray-600 mt-2">
+          <div className="w-10 h-10 bg-primary-500 rounded-xl flex items-center justify-center mx-auto mb-3">
+            <span className="text-white font-extrabold text-lg">Q</span>
+          </div>
+          <h1 className="text-4xl font-extrabold text-primary-500 mb-2">QuickBite</h1>
+          <h2 className="text-2xl font-semibold text-charcoal">Create your account</h2>
+          <p className="text-charcoal/60 mt-2">
             Already have an account?{' '}
-            <Link to="/login" className="text-primary-600 hover:text-primary-700 font-medium">
+            <Link to="/login" className="text-primary-500 hover:text-primary-600 font-medium">
               Sign in
             </Link>
           </p>
         </div>
 
-        <div className="bg-white py-8 px-6 shadow rounded-lg">
+        <div className="bg-white py-8 px-6 shadow-sm rounded-2xl">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="fullName" className="block text-sm font-medium text-charcoal/80 mb-1">
                 Full Name <span className="text-red-500">*</span>
               </label>
               <input
@@ -139,8 +142,8 @@ export default function Register() {
                 required
                 value={formData.fullName}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                  errors.fullName ? 'border-red-500' : 'border-gray-300'
+                className={`w-full px-4 py-3 border rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+                  errors.fullName ? 'border-red-500' : 'border-gray-200'
                 }`}
                 placeholder="John Doe"
                 disabled={loading}
@@ -149,7 +152,7 @@ export default function Register() {
             </div>
 
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="email" className="block text-sm font-medium text-charcoal/80 mb-1">
                 Email <span className="text-red-500">*</span>
               </label>
               <input
@@ -159,8 +162,8 @@ export default function Register() {
                 required
                 value={formData.email}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                  errors.email ? 'border-red-500' : 'border-gray-300'
+                className={`w-full px-4 py-3 border rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+                  errors.email ? 'border-red-500' : 'border-gray-200'
                 }`}
                 placeholder="you@example.com"
                 disabled={loading}
@@ -169,7 +172,7 @@ export default function Register() {
             </div>
 
             <div>
-              <label htmlFor="phoneNumber" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="phoneNumber" className="block text-sm font-medium text-charcoal/80 mb-1">
                 Phone Number <span className="text-red-500">*</span>
               </label>
               <input
@@ -179,8 +182,8 @@ export default function Register() {
                 required
                 value={formData.phoneNumber}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                  errors.phoneNumber ? 'border-red-500' : 'border-gray-300'
+                className={`w-full px-4 py-3 border rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+                  errors.phoneNumber ? 'border-red-500' : 'border-gray-200'
                 }`}
                 placeholder="9876543210"
                 disabled={loading}
@@ -189,7 +192,7 @@ export default function Register() {
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="password" className="block text-sm font-medium text-charcoal/80 mb-1">
                 Password <span className="text-red-500">*</span>
               </label>
               <div className="relative">
@@ -200,8 +203,8 @@ export default function Register() {
                   required
                   value={formData.password}
                   onChange={handleChange}
-                  className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 pr-10 ${
-                    errors.password ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full px-4 py-3 border rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 pr-10 ${
+                    errors.password ? 'border-red-500' : 'border-gray-200'
                   }`}
                   placeholder="••••••••"
                   disabled={loading}
@@ -209,7 +212,7 @@ export default function Register() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-700"
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-charcoal/50 hover:text-charcoal/80"
                   disabled={loading}
                 >
                   {showPassword ? (
@@ -225,13 +228,13 @@ export default function Register() {
                 </button>
               </div>
               {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-charcoal/50">
                 Must be at least 8 characters with uppercase, lowercase, number, and special character (@$!%*?&)
               </p>
             </div>
 
             <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="confirmPassword" className="block text-sm font-medium text-charcoal/80 mb-1">
                 Confirm Password <span className="text-red-500">*</span>
               </label>
               <div className="relative">
@@ -242,8 +245,8 @@ export default function Register() {
                   required
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 pr-10 ${
-                    errors.confirmPassword ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full px-4 py-3 border rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 pr-10 ${
+                    errors.confirmPassword ? 'border-red-500' : 'border-gray-200'
                   }`}
                   placeholder="••••••••"
                   disabled={loading}
@@ -251,7 +254,7 @@ export default function Register() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-700"
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-charcoal/50 hover:text-charcoal/80"
                   disabled={loading}
                 >
                   {showConfirmPassword ? (
@@ -270,7 +273,7 @@ export default function Register() {
             </div>
 
             <div>
-              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="role" className="block text-sm font-medium text-charcoal/80 mb-1">
                 I want to register as <span className="text-red-500">*</span>
               </label>
               <select
@@ -278,7 +281,7 @@ export default function Register() {
                 name="role"
                 value={formData.role}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                 disabled={loading}
               >
                 <option value="CUSTOMER">Customer - Browse and order food</option>
@@ -290,7 +293,7 @@ export default function Register() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-md shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed font-medium mt-6"
+              className="w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent rounded-xl shadow-sm text-white bg-primary-500 hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed font-medium mt-6"
             >
               {loading ? (
                 <>

@@ -3,11 +3,12 @@
  * Uses React.lazy for route-level code splitting
  */
 
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect, lazy, Suspense } from 'react';
 import { useAuthStore } from './store';
 import { deviceService } from './services';
-import { Header, Footer, Toast, ProtectedRoute, RoleBasedRedirect, ErrorBoundary, PWAInstallPrompt, OfflineBanner, LoadingSpinner } from './components';
+import { useAuth } from './hooks';
+import { Header, Footer, Toast, ProtectedRoute, ErrorBoundary, PWAInstallPrompt, OfflineBanner, LoadingSpinner, BottomTabBar, VendorConflictModal } from './components';
 
 // Lazy-loaded pages for code splitting
 const Login = lazy(() => import('./pages/Login'));
@@ -35,6 +36,13 @@ const AdminRefunds = lazy(() => import('./pages/AdminRefunds'));
 const AdminPromos = lazy(() => import('./pages/AdminPromos'));
 const AdminCommissions = lazy(() => import('./pages/AdminCommissions'));
 const AdminReviewModeration = lazy(() => import('./pages/AdminReviewModeration'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const PlusSubscription = lazy(() => import('./pages/PlusSubscription'));
+const GiftCards = lazy(() => import('./pages/GiftCards'));
+const CollectionDetail = lazy(() => import('./pages/CollectionDetail'));
+const OffersPage = lazy(() => import('./pages/Offers'));
+const GroupOrder = lazy(() => import('./pages/GroupOrder'));
+const RecurringOrders = lazy(() => import('./pages/RecurringOrders'));
 
 function App() {
   const loadFromStorage = useAuthStore((state) => state.loadFromStorage);
@@ -57,12 +65,13 @@ function App() {
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col transition-colors">
+      <div className="min-h-screen bg-surface flex flex-col">
         <OfflineBanner />
         <Header />
         <Toast />
+        <VendorConflictModal />
         
-        <main id="main-content" className="flex-1">
+        <main id="main-content" className="flex-1 pb-16 md:pb-0">
           <ErrorBoundary>
           <Suspense fallback={<div className="flex justify-center items-center min-h-[50vh]"><LoadingSpinner size="lg" /></div>}>
           <Routes>
@@ -85,6 +94,22 @@ function App() {
               element={
                 <ProtectedRoute requiredRole="CUSTOMER">
                   <VendorDetail />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/collections/:slug"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <CollectionDetail />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/offers"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <OffersPage />
                 </ProtectedRoute>
               }
             />
@@ -131,10 +156,50 @@ function App() {
               }
             />
             <Route
+              path="/group-order/new"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <GroupOrder />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/group-order/:shareCode"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <GroupOrder />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recurring-orders"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <RecurringOrders />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/profile"
               element={
                 <ProtectedRoute>
                   <Profile />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/plus"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <PlusSubscription />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/gift-cards"
+              element={
+                <ProtectedRoute requiredRole="CUSTOMER">
+                  <GiftCards />
                 </ProtectedRoute>
               }
             />
@@ -243,8 +308,8 @@ function App() {
               }
             />
 
-            {/* Default route - redirect based on role */}
-            <Route path="/" element={<RoleBasedRedirect />} />
+            {/* Default route - landing page or role-based redirect */}
+            <Route path="/" element={<SmartHome />} />
             
             {/* 404 */}
             <Route path="*" element={<NotFound />} />
@@ -254,20 +319,49 @@ function App() {
         </main>
 
         <Footer />
+        <BottomTabBar />
         <PWAInstallPrompt />
       </div>
     </BrowserRouter>
   );
 }
 
+// Smart home: landing page for guests, role redirect for authenticated
+function SmartHome() {
+  const { isAuthenticated, isLoading, user } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LandingPage />;
+  }
+
+  // Redirect based on role
+  switch (user?.role) {
+    case 'VENDOR': return <Navigate to="/vendor/dashboard" replace />;
+    case 'DRIVER': return <Navigate to="/driver/dashboard" replace />;
+    case 'ADMIN': return <Navigate to="/admin/health" replace />;
+    default: return <Navigate to="/vendors" replace />;
+  }
+}
+
 // Simple 404 component
 function NotFound() {
   return (
-    <div className="min-h-screen flex items-center justify-center">
+    <div className="min-h-[70vh] flex items-center justify-center">
       <div className="text-center">
-        <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">404</h1>
-        <p className="text-gray-600 dark:text-gray-400 mb-4">Page not found</p>
-        <a href="/" className="text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 font-medium">
+        <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <span className="text-3xl">🔍</span>
+        </div>
+        <h1 className="text-3xl font-extrabold text-charcoal mb-2">404</h1>
+        <p className="text-gray-400 mb-6">Page not found</p>
+        <a href="/" className="inline-block px-6 py-3 bg-primary-500 text-white rounded-xl font-bold text-sm hover:bg-primary-600 transition-colors">
           Go home
         </a>
       </div>

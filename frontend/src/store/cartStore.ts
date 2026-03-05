@@ -14,8 +14,10 @@ interface CartState {
 
 interface CartActions {
   addItem: (item: Omit<CartItem, 'quantity'>) => void;
+  forceAddItem: (item: Omit<CartItem, 'quantity'>) => void;
   removeItem: (menuItemId: string) => void;
   updateQuantity: (menuItemId: string, quantity: number) => void;
+  updateItemNote: (menuItemId: string, note: string) => void;
   clearCart: () => void;
   getSubtotalCents: () => number;
   getTotalItems: () => number;
@@ -72,19 +74,18 @@ export const useCartStore = create<CartStore>((set, get) => ({
     } else {
       // New item, check if from same vendor
       if (state.vendorId && state.vendorId !== newItem.vendorId) {
-        // Different vendor - warn user or clear cart
-        // For now, we'll clear the cart and add the new item
-        if (
-          !confirm(
-            `Your cart contains items from ${state.vendorName}. Clear cart to add items from ${newItem.vendorName}?`
-          )
-        ) {
-          return;
-        }
-        updatedItems = [{ ...newItem, quantity: 1 }];
-      } else {
-        updatedItems = [...state.items, { ...newItem, quantity: 1 }];
+        // Different vendor – emit event so UI can show a proper modal
+        const event = new CustomEvent('cart:vendor-conflict', {
+          detail: {
+            currentVendor: state.vendorName,
+            newVendor: newItem.vendorName,
+            pendingItem: newItem,
+          },
+        });
+        window.dispatchEvent(event);
+        return;
       }
+      updatedItems = [...state.items, { ...newItem, quantity: 1 }];
     }
 
     const vendorId = newItem.vendorId;
@@ -119,9 +120,27 @@ export const useCartStore = create<CartStore>((set, get) => ({
     saveToStorage(updatedItems, state.vendorId, state.vendorName);
   },
 
+  updateItemNote: (menuItemId, note) => {
+    const state = get();
+    const updatedItems = state.items.map((item) =>
+      item.menuItemId === menuItemId ? { ...item, itemNote: note || undefined } : item
+    );
+    set({ items: updatedItems });
+    saveToStorage(updatedItems, state.vendorId, state.vendorName);
+  },
+
   clearCart: () => {
     set({ items: [], vendorId: null, vendorName: null });
     localStorage.removeItem(CART_STORAGE_KEY);
+  },
+
+  /** Force-add an item from a different vendor (clears existing cart first) */
+  forceAddItem: (newItem: Omit<CartItem, 'quantity'>) => {
+    const updatedItems = [{ ...newItem, quantity: 1 }];
+    const vendorId = newItem.vendorId;
+    const vendorName = newItem.vendorName;
+    set({ items: updatedItems, vendorId, vendorName });
+    saveToStorage(updatedItems, vendorId, vendorName);
   },
 
   getSubtotalCents: () => {

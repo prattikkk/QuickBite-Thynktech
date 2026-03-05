@@ -12,11 +12,12 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "payments")
 public class PaymentProperties {
 
-    private String provider = "generic"; // generic, razorpay, stripe
+    private String provider = "generic"; // generic, razorpay
     
+    /** Razorpay Key ID (rzp_test_... or rzp_live_...). */
     private String apiKey;
 
-    /** Stripe Publishable Key (pk_test_... or pk_live_...) — sent to frontend. */
+    /** Razorpay Key ID alias — used by frontend (same as apiKey for Razorpay). */
     private String publishableKey;
     
     private String apiSecret;

@@ -139,7 +139,7 @@ public class AuthService {
      * @return authentication response with tokens
      * @throws AuthException if authentication fails or account is locked
      */
-    @Transactional(noRollbackFor = AuthException.class)
+    @Transactional(noRollbackFor = {AuthException.class, org.springframework.security.core.AuthenticationException.class})
     public AuthResponse login(LoginRequest request) {
         log.info("Login attempt for user: {}", request.getEmail());
 

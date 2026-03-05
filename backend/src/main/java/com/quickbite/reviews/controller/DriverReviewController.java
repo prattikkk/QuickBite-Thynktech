@@ -89,13 +89,17 @@ public class DriverReviewController {
     }
 
     /**
-     * Admin hides a driver review.
+     * Admin hides or unhides a driver review.
      * PUT /api/admin/driver-reviews/{reviewId}/hide
      */
     @PutMapping("/admin/driver-reviews/{reviewId}/hide")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> hideReview(@PathVariable UUID reviewId) {
-        driverReviewService.hideReview(reviewId);
-        return ResponseEntity.ok(ApiResponse.success("Driver review hidden", null));
+    public ResponseEntity<ApiResponse<Void>> hideReview(
+            @PathVariable UUID reviewId,
+            @RequestBody(required = false) Map<String, Boolean> body) {
+        boolean hide = (body == null || !body.containsKey("hide")) ? true : body.get("hide");
+        driverReviewService.hideReview(reviewId, hide);
+        String msg = hide ? "Driver review hidden" : "Driver review unhidden";
+        return ResponseEntity.ok(ApiResponse.success(msg, null));
     }
 }

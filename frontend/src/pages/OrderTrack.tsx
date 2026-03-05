@@ -2,7 +2,7 @@
  * OrderTrack page - track order status
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { orderService } from '../services';
 import { useOrderUpdates } from '../hooks';
@@ -26,6 +26,38 @@ export default function OrderTrack() {
 
   // Live ETA from road-based route
   const [liveEta, setLiveEta] = useState<{ distanceKm: number; durationMin: number } | null>(null);
+
+  // ETA countdown timer
+  const [etaCountdown, setEtaCountdown] = useState<string | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Update ETA countdown every second
+  useEffect(() => {
+    if (countdownRef.current) clearInterval(countdownRef.current);
+
+    const targetTime = order?.estimatedDeliveryAt ? new Date(order.estimatedDeliveryAt).getTime() : null;
+    if (!targetTime || ['DELIVERED', 'CANCELLED', 'REJECTED'].includes(order?.status || '')) {
+      setEtaCountdown(null);
+      return;
+    }
+
+    const tick = () => {
+      const now = Date.now();
+      const diff = targetTime - now;
+      if (diff <= 0) {
+        setEtaCountdown('Arriving now!');
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        return;
+      }
+      const mins = Math.floor(diff / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      setEtaCountdown(`${mins}:${secs.toString().padStart(2, '0')}`);
+    };
+
+    tick();
+    countdownRef.current = setInterval(tick, 1000);
+    return () => { if (countdownRef.current) clearInterval(countdownRef.current); };
+  }, [order?.estimatedDeliveryAt, order?.status]);
 
   // Tip state
   const [tipAmount, setTipAmount] = useState<number | null>(null);
@@ -117,7 +149,7 @@ export default function OrderTrack() {
       CANCELLED: 'bg-red-100 text-red-800',
       REJECTED: 'bg-red-100 text-red-800',
     };
-    return colors[status] || 'bg-gray-100 text-gray-800';
+    return colors[status] || 'bg-gray-100 text-charcoal';
   };
 
   const statusSteps: OrderStatus[] = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP', 'ENROUTE', 'DELIVERED'];
@@ -127,6 +159,8 @@ export default function OrderTrack() {
     if (status === 'ASSIGNED') return statusSteps.indexOf('READY');
     return statusSteps.indexOf(status);
   };
+
+
 
   if (loading) {
     return (
@@ -140,9 +174,9 @@ export default function OrderTrack() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Error</h2>
-          <p className="text-gray-600 mb-4">{error || 'Order not found'}</p>
-          <Link to="/orders" className="text-primary-600 hover:text-primary-700 font-medium">
+          <h2 className="text-2xl font-extrabold text-charcoal mb-2">Error</h2>
+          <p className="text-charcoal/60 mb-4">{error || 'Order not found'}</p>
+          <Link to="/orders" className="text-primary-500 hover:text-primary-600 font-medium">
             View all orders
           </Link>
         </div>
@@ -153,10 +187,10 @@ export default function OrderTrack() {
   const currentStep = getCurrentStepIndex(order.status);
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
+    <div className="min-h-screen bg-surface py-8 pb-20 md:pb-0">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-6">
-          <Link to="/orders" className="text-primary-600 hover:text-primary-700 font-medium inline-flex items-center">
+          <Link to="/orders" className="text-primary-500 hover:text-primary-600 font-medium inline-flex items-center">
             <svg className="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
@@ -164,20 +198,20 @@ export default function OrderTrack() {
           </Link>
         </div>
 
-        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+        <div className="bg-white rounded-2xl shadow-sm p-6 mb-6">
           <div className="flex justify-between items-start mb-6">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900 mb-1">
+              <h1 className="text-2xl font-extrabold text-charcoal mb-1">
                 Order #{order.orderNumber || order.id.substring(0, 8).toUpperCase()}
               </h1>
-              <p className="text-gray-600">Placed {formatDateTime(order.createdAt)}</p>
+              <p className="text-charcoal/60">Placed {formatDateTime(order.createdAt)}</p>
             </div>
             <div className="flex items-center gap-3">
               {order.status === 'PLACED' && (
                 <button
                   onClick={handleCancel}
                   disabled={cancelling}
-                  className="px-4 py-2 bg-red-600 text-white text-sm rounded-lg hover:bg-red-700 disabled:opacity-50"
+                  className="px-4 py-2 bg-red-600 text-white text-sm rounded-xl hover:bg-red-700 disabled:opacity-50"
                 >
                   {cancelling ? 'Cancelling...' : 'Cancel Order'}
                 </button>
@@ -201,10 +235,10 @@ export default function OrderTrack() {
                   <div key={step} className={`flex-1 ${index < statusSteps.length - 1 ? 'mr-2' : ''}`}>
                     <div
                       className={`h-2 rounded-full ${
-                        index <= currentStep ? 'bg-primary-600' : 'bg-gray-200'
+                        index <= currentStep ? 'bg-primary-500' : 'bg-gray-200'
                       }`}
                     />
-                    <p className={`text-xs mt-1 text-center ${index <= currentStep ? 'text-primary-600 font-medium' : 'text-gray-500'}`}>
+                    <p className={`text-xs mt-1 text-center ${index <= currentStep ? 'text-primary-500 font-medium' : 'text-charcoal/50'}`}>
                       {step}
                     </p>
                   </div>
@@ -213,24 +247,36 @@ export default function OrderTrack() {
             </div>
           )}
 
-          {/* ETA Display */}
+          {/* ETA Display with Countdown */}
           {order.estimatedDeliveryAt && !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(order.status) && (
-            <div className="mb-6 p-4 bg-primary-50 border border-primary-200 rounded-lg">
-              <div className="flex items-center gap-2">
-                <svg className="w-5 h-5 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span className="text-primary-800 font-medium">
-                  Estimated Delivery: {new Date(order.estimatedDeliveryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
-                {order.estimatedPrepMins && (
-                  <span className="text-sm text-primary-600 ml-2">
-                    (~{order.estimatedPrepMins} min prep)
-                  </span>
+            <div className="mb-6 p-4 bg-primary-50 border border-primary-200 rounded-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div>
+                    <span className="text-primary-700 font-medium">
+                      Estimated Delivery: {new Date(order.estimatedDeliveryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                    {order.estimatedPrepMins && (
+                      <span className="text-sm text-primary-500 ml-2">
+                        (~{order.estimatedPrepMins} min prep)
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {/* Live countdown */}
+                {etaCountdown && (
+                  <div className="flex items-center gap-2">
+                    <div className="bg-primary-500 text-white px-3 py-1.5 rounded-lg font-mono text-lg font-bold tabular-nums shadow-sm">
+                      {etaCountdown}
+                    </div>
+                  </div>
                 )}
               </div>
               {liveEta && (
-                <div className="mt-2 flex items-center gap-2 text-sm text-primary-700">
+                <div className="mt-2 flex items-center gap-2 text-sm text-primary-600">
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-primary-500" />
@@ -246,18 +292,18 @@ export default function OrderTrack() {
           {/* Status History Timeline */}
           {statusHistory.length > 0 && (
             <div className="mb-6">
-              <h3 className="font-semibold text-gray-900 mb-3">Status History</h3>
+              <h3 className="font-semibold text-charcoal mb-3">Status History</h3>
               <div className="relative pl-6 space-y-4">
                 <div className="absolute left-2 top-1 bottom-1 w-0.5 bg-gray-200" />
                 {statusHistory.map((entry, idx) => (
                   <div key={idx} className="relative flex items-start">
                     <div className={`absolute -left-4 mt-1 w-3 h-3 rounded-full border-2 border-white ${
-                      idx === statusHistory.length - 1 ? 'bg-primary-600' : 'bg-gray-400'
+                      idx === statusHistory.length - 1 ? 'bg-primary-500' : 'bg-gray-400'
                     }`} />
                     <div>
-                      <p className="font-medium text-sm text-gray-900">{entry.status}</p>
-                      <p className="text-xs text-gray-500">{formatDateTime(entry.timestamp)}</p>
-                      {entry.note && <p className="text-xs text-gray-600 mt-0.5">{entry.note}</p>}
+                      <p className="font-medium text-sm text-charcoal">{entry.status}</p>
+                      <p className="text-xs text-charcoal/50">{formatDateTime(entry.timestamp)}</p>
+                      {entry.note && <p className="text-xs text-charcoal/60 mt-0.5">{entry.note}</p>}
                     </div>
                   </div>
                 ))}
@@ -269,24 +315,24 @@ export default function OrderTrack() {
           <div className="grid md:grid-cols-2 gap-6">
             <div>
               <h3 className="font-semibold mb-2">Restaurant</h3>
-              <p className="text-gray-900">{order.vendorName}</p>
+              <p className="text-charcoal">{order.vendorName}</p>
             </div>
 
             <div>
               <h3 className="font-semibold mb-2">Delivery Address</h3>
-              <p className="text-gray-900">{order.deliveryAddress.line1}</p>
+              <p className="text-charcoal">{order.deliveryAddress.line1}</p>
               {order.deliveryAddress.line2 && (
-                <p className="text-gray-600">{order.deliveryAddress.line2}</p>
+                <p className="text-charcoal/60">{order.deliveryAddress.line2}</p>
               )}
-              <p className="text-gray-600">
+              <p className="text-charcoal/60">
                 {order.deliveryAddress.city}, {order.deliveryAddress.state} {order.deliveryAddress.postal}
               </p>
             </div>
 
             <div>
               <h3 className="font-semibold mb-2">Payment</h3>
-              <p className="text-gray-900">{order.paymentMethod}</p>
-              <p className="text-sm text-gray-600">{order.paymentStatus}</p>
+              <p className="text-charcoal">{order.paymentMethod}</p>
+              <p className="text-sm text-charcoal/60">{order.paymentStatus}</p>
               {order.refundStatus && (
                 <span className="inline-block mt-1 px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 text-purple-700">
                   {order.refundStatus}
@@ -297,7 +343,7 @@ export default function OrderTrack() {
             {order.driverName && (
               <div>
                 <h3 className="font-semibold mb-2">Driver</h3>
-                <p className="text-gray-900">{order.driverName}</p>
+                <p className="text-charcoal">{order.driverName}</p>
               </div>
             )}
           </div>
@@ -310,7 +356,7 @@ export default function OrderTrack() {
           {/* Map View — Phase 3.6 + Live Driver Marker */}
           {!['CANCELLED', 'REJECTED'].includes(order.status) && id && (
             <div className="mt-6">
-              <h3 className="font-semibold text-gray-900 mb-3">Delivery Map</h3>
+              <h3 className="font-semibold text-charcoal mb-3">Delivery Map</h3>
               <LiveMapView
                 orderId={id}
                 deliveryLat={order.deliveryAddress?.lat}
@@ -318,8 +364,13 @@ export default function OrderTrack() {
                 vendorLat={order.vendorLat}
                 vendorLng={order.vendorLng}
                 vendorName={order.vendorName}
-                onRouteUpdate={(info) => setLiveEta(info ? { distanceKm: info.distanceKm, durationMin: info.durationMin } : null)}
-                className="h-64"
+                orderStatus={order.status}
+                fetchSteps
+                showTrafficToggle
+                onRouteUpdate={(info) => {
+                  setLiveEta(info ? { distanceKm: info.distanceKm, durationMin: info.durationMin } : null);
+                }}
+                className="h-80"
               />
             </div>
           )}
@@ -333,7 +384,7 @@ export default function OrderTrack() {
 
           {/* Tip the Driver — shows for delivered orders */}
           {order.status === 'DELIVERED' && order.driverName && (
-            <div className="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <div className="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
               {(order.tipCents ?? 0) > 0 || tipSent ? (
                 <div className="flex items-center gap-2 text-yellow-800">
                   <span className="text-xl">💰</span>
@@ -343,10 +394,10 @@ export default function OrderTrack() {
                 </div>
               ) : (
                 <div>
-                  <h3 className="font-semibold text-gray-900 mb-2 flex items-center gap-2">
+                  <h3 className="font-semibold text-charcoal mb-2 flex items-center gap-2">
                     <span className="text-xl">💰</span> Tip your driver
                   </h3>
-                  <p className="text-sm text-gray-600 mb-3">
+                  <p className="text-sm text-charcoal/60 mb-3">
                     Show appreciation for {order.driverName}'s service
                   </p>
                   <div className="flex flex-wrap gap-2 mb-3">
@@ -355,10 +406,10 @@ export default function OrderTrack() {
                         key={cents}
                         type="button"
                         onClick={() => { setTipAmount(cents); setCustomTip(''); }}
-                        className={`px-4 py-2 rounded-lg border-2 font-medium text-sm transition-colors ${
+                        className={`px-4 py-2 rounded-xl border-2 font-medium text-sm transition-colors ${
                           tipAmount === cents
                             ? 'border-yellow-500 bg-yellow-100 text-yellow-800'
-                            : 'border-gray-200 hover:border-yellow-300 text-gray-700'
+                            : 'border-gray-200 hover:border-yellow-300 text-charcoal/80'
                         }`}
                       >
                         {formatCurrencyCompact(cents)}
@@ -369,7 +420,7 @@ export default function OrderTrack() {
                       placeholder="Custom"
                       value={customTip}
                       onChange={(e) => { setCustomTip(e.target.value); setTipAmount(null); }}
-                      className="w-24 px-3 py-2 border-2 border-gray-200 rounded-lg text-sm focus:outline-none focus:border-yellow-500"
+                      className="w-24 px-3 py-2 border-2 border-gray-200 rounded-xl text-sm focus:outline-none focus:border-yellow-500"
                       min="0.01"
                       step="0.01"
                     />
@@ -377,7 +428,7 @@ export default function OrderTrack() {
                   <button
                     onClick={handleTipSubmit}
                     disabled={submittingTip || (!tipAmount && !customTip)}
-                    className="px-6 py-2 bg-yellow-500 text-white font-medium rounded-lg hover:bg-yellow-600 disabled:opacity-50 transition-colors text-sm"
+                    className="px-6 py-2 bg-yellow-500 text-white font-medium rounded-xl hover:bg-yellow-600 disabled:opacity-50 transition-colors text-sm"
                   >
                     {submittingTip ? 'Sending...' : 'Send Tip'}
                   </button>
@@ -392,10 +443,10 @@ export default function OrderTrack() {
               {showChat ? (
                 <div>
                   <div className="flex justify-between items-center mb-2">
-                    <h3 className="font-semibold text-gray-900">Live Chat</h3>
+                    <h3 className="font-semibold text-charcoal">Live Chat</h3>
                     <button
                       onClick={() => setShowChat(false)}
-                      className="text-sm text-gray-500 hover:text-gray-700"
+                      className="text-sm text-charcoal/50 hover:text-charcoal/80"
                     >
                       Close
                     </button>
@@ -410,7 +461,7 @@ export default function OrderTrack() {
               ) : (
                 <button
                   onClick={() => setShowChat(true)}
-                  className="w-full py-3 bg-primary-50 text-primary-600 font-medium rounded-lg border border-primary-200 hover:bg-primary-100 transition-colors flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-primary-50 text-primary-500 font-medium rounded-xl border border-primary-200 hover:bg-primary-100 transition-colors flex items-center justify-center gap-2"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
@@ -423,14 +474,14 @@ export default function OrderTrack() {
         </div>
 
         {/* Order Items */}
-        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-          <h2 className="text-xl font-bold mb-4">Order Items</h2>
+        <div className="bg-white rounded-2xl shadow-sm p-6 mb-6">
+          <h2 className="text-xl font-extrabold text-charcoal mb-4">Order Items</h2>
           <div className="space-y-3">
             {order.items.map((item) => (
               <div key={item.id} className="flex justify-between items-center py-2 border-b last:border-0">
                 <div className="flex-1">
                   <p className="font-medium">{item.name}</p>
-                  <p className="text-sm text-gray-600">Qty: {item.quantity}</p>
+                  <p className="text-sm text-charcoal/60">Qty: {item.quantity}</p>
                 </div>
                 <p className="font-medium">{formatCurrencyCompact(item.totalCents)}</p>
               </div>
@@ -438,15 +489,15 @@ export default function OrderTrack() {
           </div>
 
           <div className="mt-4 pt-4 border-t space-y-2">
-            <div className="flex justify-between text-gray-600">
+            <div className="flex justify-between text-charcoal/60">
               <span>Subtotal</span>
               <span>{formatCurrencyCompact(order.subtotalCents)}</span>
             </div>
-            <div className="flex justify-between text-gray-600">
+            <div className="flex justify-between text-charcoal/60">
               <span>Delivery Fee</span>
               <span>{formatCurrencyCompact(order.deliveryFeeCents)}</span>
             </div>
-            <div className="flex justify-between text-gray-600">
+            <div className="flex justify-between text-charcoal/60">
               <span>Tax</span>
               <span>{formatCurrencyCompact(order.taxCents)}</span>
             </div>
@@ -458,7 +509,7 @@ export default function OrderTrack() {
             )}
             <div className="flex justify-between text-lg font-bold">
               <span>Total</span>
-              <span className="text-primary-600">{formatCurrencyCompact(order.totalCents)}</span>
+              <span className="text-primary-500">{formatCurrencyCompact(order.totalCents)}</span>
             </div>
           </div>
         </div>

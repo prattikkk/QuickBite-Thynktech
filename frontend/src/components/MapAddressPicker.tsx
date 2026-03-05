@@ -14,11 +14,8 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
-mapboxgl.accessToken = MAPBOX_TOKEN;
+import { mapboxgl, MAPBOX_TOKEN } from '../utils/mapbox';
 
 export interface PickedLocation {
   lat: number;
@@ -97,7 +94,7 @@ export default function MapAddressPicker({
       <div style="display:flex;flex-direction:column;align-items:center;cursor:grab;">
         <div style="font-size:36px;line-height:1;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));
           transition:transform 0.15s;">📍</div>
-        <div style="width:2px;height:8px;background:#ef4444;margin-top:-4px;"></div>
+        <div style="width:2px;height:8px;background:#00CCBC;margin-top:-4px;"></div>
       </div>
     `;
 

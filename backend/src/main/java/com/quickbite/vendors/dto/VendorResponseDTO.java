@@ -29,6 +29,16 @@ public class VendorResponseDTO {
     private BigDecimal rating;
     private long reviewCount;
     private BigDecimal deliveryRadiusKm;
+    private String imageUrl;
+    private String cuisineType;
+    private Integer estimatedDeliveryMins;
+    private Integer avgPrepTimeMins;
+    private Integer activeOrderCount;
+    private String vendorType;
+    private Boolean isCurrentlyOpen;
+    private String opensAt;
+    private Integer estimatedDeliveryMinutesMin;
+    private Integer estimatedDeliveryMinutesMax;
     private Boolean active;
     private int menuItemCount;
     private OffsetDateTime createdAt;

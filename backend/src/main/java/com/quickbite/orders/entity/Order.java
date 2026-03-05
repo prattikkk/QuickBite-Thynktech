@@ -145,6 +145,40 @@ public class Order {
 
     // ---- end Phase 5 ----
 
+    // ---- Phase 3 (Plan): Order & Checkout Enhancements ----
+
+    /** 3.2: Free-text delivery instructions (buzzer code, floor, etc.) */
+    @Column(name = "delivery_instructions", columnDefinition = "text")
+    private String deliveryInstructions;
+
+    /** 3.2: Drop-off preference */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "drop_off_preference", length = 30)
+    @Builder.Default
+    private DropOffPreference dropOffPreference = DropOffPreference.MEET_AT_DOOR;
+
+    /** 3.5: Express / priority delivery */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_priority", length = 20)
+    @Builder.Default
+    private DeliveryPriority deliveryPriority = DeliveryPriority.STANDARD;
+
+    /** 3.5: Express delivery surcharge */
+    @Column(name = "express_fee_cents")
+    @Builder.Default
+    private Long expressFeeCents = 0L;
+
+    /** 3.4: Parent order ID for multi-vendor split orders */
+    @Column(name = "parent_order_id", columnDefinition = "uuid")
+    private UUID parentOrderId;
+
+    /** 3.4: Whether this order is a child of a split order */
+    @Column(name = "is_split_child")
+    @Builder.Default
+    private Boolean isSplitChild = false;
+
+    // ---- end Phase 3 (Plan) ----
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<OrderItem> orderItems = new ArrayList<>();

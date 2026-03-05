@@ -19,62 +19,56 @@ export default function Login() {
 
     try {
       const user = await login({ email, password });
-      // Redirect based on user role
-      if (user.role === 'VENDOR') {
-        navigate('/vendor/dashboard');
-      } else if (user.role === 'DRIVER') {
-        navigate('/driver/dashboard');
-      } else if (user.role === 'ADMIN') {
-        navigate('/admin/health');
-      } else {
-        navigate('/vendors'); // CUSTOMER default
-      }
+      if (user.role === 'VENDOR') navigate('/vendor/dashboard');
+      else if (user.role === 'DRIVER') navigate('/driver/dashboard');
+      else if (user.role === 'ADMIN') navigate('/admin/health');
+      else navigate('/vendors');
     } catch (err: any) {
-      if (err.message === 'EMAIL_NOT_VERIFIED') {
-        setNeedsVerification(true);
-      }
+      if (err.message === 'EMAIL_NOT_VERIFIED') setNeedsVerification(true);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
-      <div className="max-w-md w-full">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary-600 mb-2">QuickBite</h1>
-          <h2 className="text-2xl font-semibold text-gray-900">Sign in to your account</h2>
-          <p className="text-gray-600 mt-2">
-            Or{' '}
-            <Link to="/register" className="text-primary-600 hover:text-primary-700 font-medium">
-              create a new account
-            </Link>
-          </p>
+    <div className="min-h-screen bg-surface flex items-center justify-center px-4 py-12">
+      <div className="max-w-sm w-full">
+        {/* Logo */}
+        <div className="text-center mb-10">
+          <div className="w-16 h-16 bg-primary-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+            <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M3 1a1 1 0 000 2h1.22l.305 1.222a.997.997 0 00.01.042l1.358 5.43-.893.892C3.74 11.846 4.632 14 6.414 14H15a1 1 0 000-2H6.414l1-1H14a1 1 0 00.894-.553l3-6A1 1 0 0017 3H6.28l-.31-1.243A1 1 0 005 1H3zM16 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM6.5 18a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+            </svg>
+          </div>
+          <h1 className="text-2xl font-extrabold text-charcoal">QuickBite</h1>
         </div>
 
-        <div className="bg-white py-8 px-6 shadow rounded-lg">
+        <div className="bg-white rounded-2xl shadow-sm p-6 sm:p-8">
+          <h2 className="text-xl font-bold text-charcoal mb-6">Log in to your account</h2>
+
           {needsVerification && (
-            <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-md">
+            <div className="mb-5 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
               <div className="flex items-start gap-3">
-                <svg className="h-5 w-5 text-yellow-500 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="h-5 w-5 text-yellow-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                 </svg>
                 <div>
-                  <p className="text-sm font-medium text-yellow-800">Email not verified</p>
+                  <p className="text-sm font-semibold text-yellow-800">Email not verified</p>
                   <p className="text-sm text-yellow-700 mt-1">
-                    Please check your inbox for a verification link. A new link has been sent to <strong>{email}</strong>.
+                    Check your inbox for a verification link sent to <strong>{email}</strong>.
                   </p>
-                  <Link to="/verify-email" className="text-sm text-primary-600 hover:text-primary-700 font-medium mt-2 inline-block">
+                  <Link to="/verify-email" className="text-sm text-primary-600 hover:text-primary-700 font-semibold mt-2 inline-block">
                     Need a new link? &rarr;
                   </Link>
                 </div>
               </div>
             </div>
           )}
-          <form onSubmit={handleSubmit} className="space-y-6">
+
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-                Email address
+              <label htmlFor="email" className="block text-sm font-semibold text-charcoal mb-1.5">
+                Email
               </label>
               <input
                 id="email"
@@ -84,14 +78,14 @@ export default function Login() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm transition-colors"
                 placeholder="you@example.com"
                 disabled={loading}
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="password" className="block text-sm font-semibold text-charcoal mb-1.5">
                 Password
               </label>
               <div className="relative">
@@ -103,14 +97,14 @@ export default function Login() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 pr-10"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 pr-12 text-sm transition-colors"
                   placeholder="••••••••"
                   disabled={loading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-700"
+                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                   disabled={loading}
                 >
                   {showPassword ? (
@@ -128,7 +122,7 @@ export default function Login() {
             </div>
 
             <div className="flex items-center justify-end">
-              <Link to="/forgot-password" className="text-sm text-primary-600 hover:text-primary-700 font-medium">
+              <Link to="/forgot-password" className="text-sm text-primary-600 hover:text-primary-700 font-semibold">
                 Forgot password?
               </Link>
             </div>
@@ -136,7 +130,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-md shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+              className="w-full flex justify-center items-center gap-2 py-3.5 bg-primary-500 text-white rounded-xl hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed font-bold text-sm transition-colors"
             >
               {loading ? (
                 <>
@@ -144,16 +138,25 @@ export default function Login() {
                   Signing in...
                 </>
               ) : (
-                'Sign in'
+                'Log in'
               )}
             </button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-gray-600">
-            <p>Test accounts:</p>
-            <p className="mt-1">Customer: alice@quickbite.test / NewPass@1234</p>
-            <p>Vendor: tastyburger@quickbite.test / NewPass@1234</p>
-            <p>Driver: driver@quickbite.test / NewPass@1234</p>
+          <div className="mt-6 text-center">
+            <p className="text-sm text-gray-400">
+              Don't have an account?{' '}
+              <Link to="/register" className="text-primary-600 hover:text-primary-700 font-semibold">
+                Sign up
+              </Link>
+            </p>
+          </div>
+
+          <div className="mt-5 pt-5 border-t border-gray-100 text-center text-xs text-gray-400">
+            <p className="font-medium mb-1">Test accounts</p>
+            <p>alice@quickbite.test / NewPass@1234</p>
+            <p>tastyburger@quickbite.test / NewPass@1234</p>
+            <p>driver@quickbite.test / NewPass@1234</p>
           </div>
         </div>
       </div>

@@ -67,6 +67,35 @@ public class Vendor {
     @Column(name = "delivery_radius_km", precision = 6, scale = 2)
     private BigDecimal deliveryRadiusKm;
 
+    @Column(name = "image_url", columnDefinition = "text")
+    private String imageUrl;
+
+    @Column(name = "cuisine_type", length = 50)
+    private String cuisineType;
+
+    @Column(name = "estimated_delivery_mins")
+    @Builder.Default
+    private Integer estimatedDeliveryMins = 30;
+
+    @Column(name = "avg_prep_time_mins")
+    @Builder.Default
+    private Integer avgPrepTimeMins = 20;
+
+    @Column(name = "active_order_count")
+    @Builder.Default
+    private Integer activeOrderCount = 0;
+
+    @Column(name = "vendor_type", length = 20)
+    @Builder.Default
+    private String vendorType = "RESTAURANT";
+
+    @Column(name = "is_currently_open")
+    @Builder.Default
+    private Boolean isCurrentlyOpen = true;
+
+    @Column(name = "opens_at", length = 10)
+    private String opensAt;
+
     @Column(nullable = false)
     @Builder.Default
     private Boolean active = true;

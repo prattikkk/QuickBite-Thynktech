@@ -1,40 +1,39 @@
 /**
- * Checkout page with Stripe payment integration
+ * Checkout page with Razorpay payment integration
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { loadStripe } from '@stripe/stripe-js';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCartStore, useToastStore } from '../store';
-import { addressService, orderService, promoService } from '../services';
+import { addressService, orderService, promoService, vendorService, subscriptionService } from '../services';
+import { groupOrderService } from '../services/groupOrder.service';
 import api from '../services/api';
 import { AddressDTO, PaymentMethod } from '../types';
 import { formatCurrencyCompact } from '../utils';
 import { LoadingSpinner, MapAddressPicker } from '../components';
 import type { PickedLocation } from '../components/MapAddressPicker';
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || '');
+const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
 
-/** Wrapper that provides Stripe Elements context. */
-export default function Checkout() {
-  return (
-    <Elements stripe={stripePromise}>
-      <CheckoutForm />
-    </Elements>
-  );
+/** Load Razorpay checkout.js script dynamically */
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (document.getElementById('razorpay-checkout-js')) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = 'razorpay-checkout-js';
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 }
 
-const CARD_ELEMENT_OPTIONS = {
-  style: {
-    base: {
-      fontSize: '16px',
-      color: '#374151',
-      '::placeholder': { color: '#9CA3AF' },
-    },
-    invalid: { color: '#EF4444' },
-  },
-};
+export default function Checkout() {
+  return <CheckoutForm />;
+}
 
 const EMPTY_ADDRESS: Omit<AddressDTO, 'id'> = {
   line1: '',
@@ -47,8 +46,8 @@ const EMPTY_ADDRESS: Omit<AddressDTO, 'id'> = {
 
 function CheckoutForm() {
   const navigate = useNavigate();
-  const stripe = useStripe();
-  const elements = useElements();
+  const [searchParams] = useSearchParams();
+  const groupOrderId = searchParams.get('groupOrderId');
   const { items, clearCart, getSubtotalCents } = useCartStore();
   const vendorId = useCartStore((s) => s.vendorId);
   const { success, error: showError } = useToastStore();
@@ -74,6 +73,18 @@ function CheckoutForm() {
   // Delivery type (PICKUP vs DELIVERY)
   const [deliveryType, setDeliveryType] = useState<'DELIVERY' | 'PICKUP'>('DELIVERY');
 
+  // Pickup time slots (Phase 1.6)
+  const [pickupSlots, setPickupSlots] = useState<Array<{ date: string; startTime: string; endTime: string; label: string }>>([]);
+  const [selectedPickupSlot, setSelectedPickupSlot] = useState<string | null>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  // Plus subscription free delivery (Phase 1.1)
+  const [freeDeliveryEligible, setFreeDeliveryEligible] = useState(false);
+
+  // Gift card balance (Phase 1.2)
+  const [giftCardBalance, setGiftCardBalance] = useState(0);
+  const [useGiftCard, setUseGiftCard] = useState(false);
+
   // Inline "Add Address" form state
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [newAddress, setNewAddress] = useState<Omit<AddressDTO, 'id'>>(EMPTY_ADDRESS);
@@ -83,6 +94,13 @@ function CheckoutForm() {
   // Out-of-range delivery warning
   const [rangeWarning, setRangeWarning] = useState<string | null>(null);
   const [checkingRange, setCheckingRange] = useState(false);
+
+  // Phase 3.2: Delivery instructions & drop-off preference
+  const [deliveryInstructions, setDeliveryInstructions] = useState('');
+  const [dropOffPreference, setDropOffPreference] = useState<'MEET_AT_DOOR' | 'LEAVE_AT_DOOR' | 'MEET_OUTSIDE'>('MEET_AT_DOOR');
+
+  // Phase 3.5: Express delivery
+  const [deliveryPriority, setDeliveryPriority] = useState<'STANDARD' | 'EXPRESS'>('STANDARD');
 
   const checkDeliveryRange = useCallback(async (lat: number | undefined, lng: number | undefined) => {
     if (!lat || !lng || !vendorId) {
@@ -123,7 +141,34 @@ function CheckoutForm() {
 
   useEffect(() => {
     loadAddresses();
+    // Load gift card balance (Phase 1.2)
+    subscriptionService.getGiftCardBalance()
+      .then(b => setGiftCardBalance(b?.balanceCents || 0))
+      .catch(() => {});
   }, []);
+
+  // Check Plus subscription free delivery when subtotal or delivery type changes (Phase 1.1)
+  useEffect(() => {
+    if (deliveryType === 'PICKUP') {
+      setFreeDeliveryEligible(false);
+      return;
+    }
+    const sub = getSubtotalCents();
+    subscriptionService.checkFreeDelivery(sub)
+      .then(r => setFreeDeliveryEligible(r?.eligible || false))
+      .catch(() => setFreeDeliveryEligible(false));
+  }, [deliveryType, items]);
+
+  // Load pickup time slots when PICKUP is selected (Phase 1.6)
+  useEffect(() => {
+    if (deliveryType === 'PICKUP' && vendorId) {
+      setLoadingSlots(true);
+      vendorService.getPickupSlots(vendorId)
+        .then(slots => setPickupSlots(slots))
+        .catch(() => setPickupSlots([]))
+        .finally(() => setLoadingSlots(false));
+    }
+  }, [deliveryType, vendorId]);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -136,7 +181,8 @@ function CheckoutForm() {
       const data = await addressService.getMyAddresses();
       setAddresses(data);
       if (data.length > 0) {
-        setSelectedAddressId(data[0].id!);
+        // Default to the most recently added address (last in the list)
+        setSelectedAddressId(data[data.length - 1].id!);
       }
     } catch (err: any) {
       showError(err.message || 'Failed to load addresses');
@@ -205,15 +251,11 @@ function CheckoutForm() {
       return;
     }
 
-    // Guard: validate Stripe is ready BEFORE creating the order
-    // so a missing/invalid publishable key doesn't create orphaned orders.
+    // Guard: validate Razorpay SDK is available for online payments
     if (paymentMethod === 'CARD' || paymentMethod === 'UPI') {
-      if (!stripe || !elements) {
-        showError('Stripe is not loaded yet — please refresh the page and try again.');
-        return;
-      }
-      if (!elements.getElement(CardElement)) {
-        showError('Card input not found — please refresh and try again.');
+      const loaded = await loadRazorpayScript();
+      if (!loaded) {
+        showError('Razorpay SDK failed to load — please check your internet connection and try again.');
         return;
       }
     }
@@ -242,6 +284,7 @@ function CheckoutForm() {
         items: items.map((item) => ({
           menuItemId: item.menuItemId,
           quantity: item.quantity,
+          itemNote: item.itemNote || undefined,
         })),
         addressId: deliveryType === 'DELIVERY' ? selectedAddressId! : (selectedAddressId || undefined),
         paymentMethod,
@@ -249,27 +292,73 @@ function CheckoutForm() {
         promoCode: promoApplied ? promoCode.trim() : undefined,
         scheduledTime: scheduleOrder && scheduledTime ? scheduledTime : undefined,
         deliveryType,
+        pickupSlot: deliveryType === 'PICKUP' && selectedPickupSlot ? selectedPickupSlot : undefined,
+        // Phase 3 fields
+        deliveryInstructions: deliveryType === 'DELIVERY' && deliveryInstructions.trim() ? deliveryInstructions.trim() : undefined,
+        dropOffPreference: deliveryType === 'DELIVERY' ? dropOffPreference : undefined,
+        deliveryPriority: deliveryType === 'DELIVERY' ? deliveryPriority : undefined,
       };
 
       const order = await orderService.createOrder(orderData);
 
-      // 2. For CARD/UPI — confirm the Stripe PaymentIntent on the client
+      // 2. For CARD/UPI — open Razorpay checkout modal
       if ((paymentMethod === 'CARD' || paymentMethod === 'UPI') && order.paymentClientSecret) {
-        const cardElement = elements!.getElement(CardElement)!;
+        const razorpayOrderId = order.paymentClientSecret; // backend sends Razorpay order_id here
 
-        const { error } = await stripe!.confirmCardPayment(order.paymentClientSecret, {
-          payment_method: { card: cardElement },
+        const paymentSuccess = await new Promise<boolean>((resolve) => {
+          const options = {
+            key: RAZORPAY_KEY_ID,
+            amount: total, // in paise/cents — Razorpay expects smallest currency unit
+            currency: 'INR',
+            name: 'QuickBite',
+            description: `Order #${order.orderNumber || order.id}`,
+            order_id: razorpayOrderId,
+            handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
+              try {
+                // Verify payment on backend
+                await api.post('/payments/verify', {
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_signature: response.razorpay_signature,
+                });
+                resolve(true);
+              } catch {
+                resolve(false);
+              }
+            },
+            modal: {
+              ondismiss: () => resolve(false),
+            },
+            prefill: {
+              email: '', // will be filled by Razorpay from logged-in user
+            },
+            theme: {
+              color: '#00CCBC',
+            },
+          };
+
+          const rzp = new (window as any).Razorpay(options);
+          rzp.on('payment.failed', () => resolve(false));
+          rzp.open();
         });
 
-        if (error) {
-          showError(error.message || 'Payment failed');
-          // Order is already placed but payment failed — navigate anyway so user can retry/track
+        if (!paymentSuccess) {
+          showError('Payment was not completed. Your order has been placed — you can retry payment from order details.');
           navigate(`/orders/${order.id}`);
           return;
         }
       }
 
-      // 3. Done — clear cart and go to order tracking
+      // 3. If this was a group order, mark it as submitted
+      if (groupOrderId) {
+        try {
+          await api.put(`/group-orders/${groupOrderId}/submit?orderId=${order.id}`, {});
+        } catch {
+          // non-blocking — order already placed
+        }
+      }
+
+      // 4. Done — clear cart and go to order tracking
       clearCart();
       success('Order placed successfully!');
       navigate(`/orders/${order.id}`);
@@ -281,9 +370,11 @@ function CheckoutForm() {
   };
 
   const subtotal = getSubtotalCents();
-  const deliveryFee = deliveryType === 'PICKUP' ? 0 : 5000;
+  const deliveryFee = deliveryType === 'PICKUP' ? 0 : freeDeliveryEligible ? 0 : 5000;
+  const expressFee = deliveryType === 'DELIVERY' && deliveryPriority === 'EXPRESS' ? 3000 : 0;
   const tax = Math.round(subtotal * 0.05);
-  const total = subtotal + deliveryFee + tax - promoDiscount;
+  const giftCardApplied = useGiftCard ? Math.min(giftCardBalance, subtotal + deliveryFee + expressFee + tax - promoDiscount) : 0;
+  const total = subtotal + deliveryFee + expressFee + tax - promoDiscount - giftCardApplied;
 
   if (loading) {
     return (
@@ -294,24 +385,24 @@ function CheckoutForm() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
+    <div className="min-h-screen bg-surface py-8 pb-20 md:pb-0">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+        <h1 className="text-3xl font-extrabold text-charcoal mb-8">Checkout</h1>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Delivery Type Toggle */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-bold mb-4">Order Type</h2>
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <h2 className="text-xl font-extrabold text-charcoal mb-4">Order Type</h2>
             <div className="grid grid-cols-2 gap-3">
               {(['DELIVERY', 'PICKUP'] as const).map((type) => (
                 <button
                   key={type}
                   type="button"
                   onClick={() => setDeliveryType(type)}
-                  className={`flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors font-medium ${
+                  className={`flex items-center justify-center gap-2 p-4 rounded-xl border-2 transition-colors font-medium ${
                     deliveryType === type
-                      ? 'border-primary-600 bg-primary-50 text-primary-700'
-                      : 'border-gray-200 hover:border-gray-300 text-gray-600'
+                      ? 'border-primary-500 bg-primary-50 text-primary-600'
+                      : 'border-gray-200 hover:border-gray-300 text-charcoal/60'
                   }`}
                 >
                   <span className="text-xl">{type === 'DELIVERY' ? '🛵' : '🏪'}</span>
@@ -320,22 +411,50 @@ function CheckoutForm() {
               ))}
             </div>
             {deliveryType === 'PICKUP' && (
-              <p className="text-sm text-gray-500 mt-3">
-                Pick up your order directly from the restaurant. No delivery fee!
-              </p>
+              <div className="mt-3">
+                <p className="text-sm text-charcoal/50 mb-3">
+                  Pick up your order directly from the restaurant. No delivery fee!
+                </p>
+                {/* Pickup Time Slot Selector (Phase 1.6) */}
+                <div className="mt-3">
+                  <p className="text-sm font-medium text-charcoal mb-2">Select pickup time:</p>
+                  {loadingSlots ? (
+                    <p className="text-sm text-gray-400">Loading available slots...</p>
+                  ) : pickupSlots.length === 0 ? (
+                    <p className="text-sm text-gray-400">No pickup slots available today</p>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-40 overflow-y-auto">
+                      {pickupSlots.slice(0, 16).map(slot => (
+                        <button
+                          key={slot.label}
+                          type="button"
+                          onClick={() => setSelectedPickupSlot(slot.startTime)}
+                          className={`px-2 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                            selectedPickupSlot === slot.startTime
+                              ? 'border-primary-500 bg-primary-50 text-primary-700'
+                              : 'border-gray-200 text-gray-600 hover:border-primary-300'
+                          }`}
+                        >
+                          {slot.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 
           {/* Delivery Address */}
           {deliveryType === 'DELIVERY' && (
-          <div className="bg-white rounded-lg shadow-md p-6">
+          <div className="bg-white rounded-2xl shadow-sm p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold">Delivery Address</h2>
+              <h2 className="text-xl font-extrabold text-charcoal">Delivery Address</h2>
               {!showAddressForm && (
                 <button
                   type="button"
                   onClick={() => setShowAddressForm(true)}
-                  className="text-sm text-primary-600 hover:text-primary-700 font-medium"
+                  className="text-sm text-primary-500 hover:text-primary-600 font-medium"
                 >
                   + Add New Address
                 </button>
@@ -348,7 +467,7 @@ function CheckoutForm() {
                 {addresses.map((address) => (
                   <label
                     key={address.id}
-                    className="flex items-start gap-3 p-4 border rounded-lg cursor-pointer hover:border-primary-500 transition-colors"
+                    className="flex items-start gap-3 p-4 border rounded-xl cursor-pointer hover:border-primary-500 transition-colors"
                   >
                     <input
                       type="radio"
@@ -360,8 +479,8 @@ function CheckoutForm() {
                     />
                     <div>
                       <p className="font-medium">{address.line1}</p>
-                      {address.line2 && <p className="text-sm text-gray-600">{address.line2}</p>}
-                      <p className="text-sm text-gray-600">
+                      {address.line2 && <p className="text-sm text-charcoal/60">{address.line2}</p>}
+                      <p className="text-sm text-charcoal/60">
                         {address.city}, {address.state} {address.postal}
                       </p>
                     </div>
@@ -371,12 +490,12 @@ function CheckoutForm() {
             )}
 
             {addresses.length === 0 && !showAddressForm && (
-              <p className="text-gray-600 mb-2">
+              <p className="text-charcoal/60 mb-2">
                 No saved addresses.{' '}
                 <button
                   type="button"
                   onClick={() => setShowAddressForm(true)}
-                  className="text-primary-600 hover:underline font-medium"
+                  className="text-primary-500 hover:underline font-medium"
                 >
                   Add one to continue
                 </button>
@@ -385,17 +504,17 @@ function CheckoutForm() {
 
             {/* Inline Add Address Form */}
             {showAddressForm && (
-              <div className="border border-primary-200 bg-primary-50 rounded-lg p-4 space-y-3">
+              <div className="border border-primary-200 bg-primary-50 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-gray-800">New Address</h3>
+                  <h3 className="font-semibold text-charcoal">New Address</h3>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setUseMapPicker(true)}
                       className={`text-xs px-3 py-1 rounded-full font-medium transition-colors ${
                         useMapPicker
-                          ? 'bg-primary-600 text-white'
-                          : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
+                          ? 'bg-primary-500 text-white'
+                          : 'bg-gray-200 text-charcoal/60 hover:bg-gray-300'
                       }`}
                     >
                       🗺️ Map
@@ -405,8 +524,8 @@ function CheckoutForm() {
                       onClick={() => setUseMapPicker(false)}
                       className={`text-xs px-3 py-1 rounded-full font-medium transition-colors ${
                         !useMapPicker
-                          ? 'bg-primary-600 text-white'
-                          : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
+                          ? 'bg-primary-500 text-white'
+                          : 'bg-gray-200 text-charcoal/60 hover:bg-gray-300'
                       }`}
                     >
                       ✏️ Manual
@@ -440,14 +559,14 @@ function CheckoutForm() {
                   placeholder="Address Line 1 *"
                   value={newAddress.line1}
                   onChange={(e) => setNewAddress({ ...newAddress, line1: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
                 <input
                   type="text"
                   placeholder="Address Line 2 (Optional)"
                   value={newAddress.line2 || ''}
                   onChange={(e) => setNewAddress({ ...newAddress, line2: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <input
@@ -455,14 +574,14 @@ function CheckoutForm() {
                     placeholder="City *"
                     value={newAddress.city}
                     onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
-                    className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                   <input
                     type="text"
                     placeholder="State *"
                     value={newAddress.state}
                     onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
-                    className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -471,14 +590,14 @@ function CheckoutForm() {
                     placeholder="Postal Code *"
                     value={newAddress.postal}
                     onChange={(e) => setNewAddress({ ...newAddress, postal: e.target.value })}
-                    className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                   <input
                     type="text"
                     placeholder="Country"
                     value={newAddress.country}
                     onChange={(e) => setNewAddress({ ...newAddress, country: e.target.value })}
-                    className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                 </div>
                 <div className="flex gap-3 pt-1">
@@ -486,7 +605,7 @@ function CheckoutForm() {
                     type="button"
                     onClick={handleSaveAddress}
                     disabled={savingAddress}
-                    className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 text-sm font-medium"
+                    className="px-4 py-2 bg-primary-500 text-white rounded-xl hover:bg-primary-600 disabled:opacity-50 text-sm font-medium"
                   >
                     {savingAddress ? 'Saving...' : 'Save Address'}
                   </button>
@@ -496,7 +615,7 @@ function CheckoutForm() {
                       setShowAddressForm(false);
                       setNewAddress(EMPTY_ADDRESS);
                     }}
-                    className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 text-sm font-medium"
+                    className="px-4 py-2 border border-gray-300 rounded-xl text-charcoal/80 hover:bg-gray-100 text-sm font-medium"
                   >
                     Cancel
                   </button>
@@ -508,7 +627,7 @@ function CheckoutForm() {
 
           {/* Out-of-range delivery warning */}
           {rangeWarning && deliveryType === 'DELIVERY' && (
-            <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 flex items-start gap-3">
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex items-start gap-3">
               <span className="text-xl flex-shrink-0 mt-0.5">⚠️</span>
               <div>
                 <p className="text-amber-800 font-semibold text-sm">Delivery may not be available</p>
@@ -517,7 +636,7 @@ function CheckoutForm() {
             </div>
           )}
           {checkingRange && deliveryType === 'DELIVERY' && (
-            <div className="text-xs text-gray-500 flex items-center gap-1.5 px-1">
+            <div className="text-xs text-charcoal/50 flex items-center gap-1.5 px-1">
               <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
@@ -527,13 +646,13 @@ function CheckoutForm() {
           )}
 
           {/* Payment Method */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-bold mb-4">Payment Method</h2>
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <h2 className="text-xl font-extrabold text-charcoal mb-4">Payment Method</h2>
             <div className="space-y-2">
               {(['CARD', 'UPI', 'CASH_ON_DELIVERY'] as PaymentMethod[]).map((method) => (
                 <label
                   key={method}
-                  className="flex items-center gap-3 p-4 border rounded-lg cursor-pointer hover:border-primary-500 transition-colors"
+                  className="flex items-center gap-3 p-4 border rounded-xl cursor-pointer hover:border-primary-500 transition-colors"
                 >
                   <input
                     type="radio"
@@ -554,24 +673,27 @@ function CheckoutForm() {
             </div>
           </div>
 
-          {/* Stripe Card Element — visible for CARD and UPI */}
+          {/* Razorpay Payment Info — visible for CARD and UPI */}
           {(paymentMethod === 'CARD' || paymentMethod === 'UPI') && (
-            <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-xl font-bold mb-4">Card Details</h2>
-              <div className="p-4 border rounded-lg">
-                <CardElement options={CARD_ELEMENT_OPTIONS} />
+            <div className="bg-white rounded-2xl shadow-sm p-6">
+              <h2 className="text-xl font-extrabold text-charcoal mb-4">Payment</h2>
+              <div className="p-4 border rounded-xl bg-gradient-to-r from-teal-50 to-emerald-50 flex items-center gap-4">
+                <div className="text-3xl">🔒</div>
+                <div>
+                  <p className="font-medium text-gray-800">Secure Razorpay Checkout</p>
+                  <p className="text-sm text-gray-500">
+                    You'll be redirected to Razorpay's secure payment page to complete your payment via Card, UPI, Net Banking, or Wallet.
+                  </p>
+                </div>
               </div>
-              <p className="mt-2 text-xs text-gray-500">
-                Powered by Stripe. Your card details are never stored on our servers.
-              </p>
             </div>
           )}
 
           {/* Promo Code */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-bold mb-4">Promo Code</h2>
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <h2 className="text-xl font-extrabold text-charcoal mb-4">Promo Code</h2>
             {promoApplied ? (
-              <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
+              <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-xl">
                 <div>
                   <span className="text-green-700 font-medium">{promoCode.toUpperCase()}</span>
                   <span className="text-green-600 text-sm ml-2">-{formatCurrencyCompact(promoDiscount)}</span>
@@ -591,13 +713,13 @@ function CheckoutForm() {
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                   placeholder="Enter promo code"
-                  className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="flex-1 px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
                 <button
                   type="button"
                   onClick={handleApplyPromo}
                   disabled={validatingPromo || !promoCode.trim()}
-                  className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 font-medium text-sm"
+                  className="px-4 py-2 bg-primary-500 text-white rounded-xl hover:bg-primary-600 disabled:opacity-50 font-medium text-sm"
                 >
                   {validatingPromo ? 'Checking...' : 'Apply'}
                 </button>
@@ -609,21 +731,97 @@ function CheckoutForm() {
           </div>
 
           {/* Special Instructions */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-bold mb-4">Special Instructions</h2>
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <h2 className="text-xl font-extrabold text-charcoal mb-4">Special Instructions</h2>
             <textarea
               value={specialInstructions}
               onChange={(e) => setSpecialInstructions(e.target.value)}
               placeholder="Any special requests for the restaurant..."
               rows={3}
-              className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
           </div>
 
+          {/* Phase 3.2: Delivery Instructions & Drop-off Preference */}
+          {deliveryType === 'DELIVERY' && (
+            <div className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
+              <h2 className="text-xl font-extrabold text-charcoal">Delivery Instructions</h2>
+
+              {/* Drop-off Preference */}
+              <div>
+                <p className="text-sm font-medium text-charcoal/70 mb-2">Drop-off preference</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { key: 'MEET_AT_DOOR' as const, label: 'Meet at Door', icon: '🚪' },
+                    { key: 'LEAVE_AT_DOOR' as const, label: 'Leave at Door', icon: '📦' },
+                    { key: 'MEET_OUTSIDE' as const, label: 'Meet Outside', icon: '🏠' },
+                  ]).map(opt => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setDropOffPreference(opt.key)}
+                      className={`flex flex-col items-center gap-1 p-3 rounded-xl border-2 transition-colors text-sm font-medium ${
+                        dropOffPreference === opt.key
+                          ? 'border-primary-500 bg-primary-50 text-primary-600'
+                          : 'border-gray-200 hover:border-gray-300 text-charcoal/60'
+                      }`}
+                    >
+                      <span className="text-lg">{opt.icon}</span>
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Delivery Instructions Text */}
+              <div>
+                <textarea
+                  value={deliveryInstructions}
+                  onChange={(e) => setDeliveryInstructions(e.target.value)}
+                  placeholder="Buzzer code, floor, landmark, gate colour..."
+                  rows={2}
+                  className="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Phase 3.5: Express Delivery Toggle */}
+          {deliveryType === 'DELIVERY' && (
+            <div className="bg-white rounded-2xl shadow-sm p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-extrabold text-charcoal flex items-center gap-2">
+                    ⚡ Express Delivery
+                  </h2>
+                  <p className="text-sm text-charcoal/50 mt-1">Priority handling &amp; faster dispatch (+₹30)</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeliveryPriority(deliveryPriority === 'STANDARD' ? 'EXPRESS' : 'STANDARD')}
+                  className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+                    deliveryPriority === 'EXPRESS' ? 'bg-primary-500' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform shadow ${
+                      deliveryPriority === 'EXPRESS' ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              {deliveryPriority === 'EXPRESS' && (
+                <p className="mt-2 text-xs text-primary-600 font-medium">
+                  🚀 Express delivery selected — your order will be dispatched with priority!
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Schedule Order — Phase 4 */}
-          <div className="bg-white rounded-lg shadow-md p-6">
+          <div className="bg-white rounded-2xl shadow-sm p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold">Schedule Order</h2>
+              <h2 className="text-xl font-extrabold text-charcoal">Schedule Order</h2>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -632,9 +830,9 @@ function CheckoutForm() {
                     setScheduleOrder(e.target.checked);
                     if (!e.target.checked) setScheduledTime('');
                   }}
-                  className="h-4 w-4 text-primary-600 rounded border-gray-300"
+                  className="h-4 w-4 text-primary-500 rounded border-gray-300"
                 />
-                <span className="text-sm text-gray-700">Schedule for later</span>
+                <span className="text-sm text-charcoal/80">Schedule for later</span>
               </label>
             </div>
             {scheduleOrder && (
@@ -644,16 +842,16 @@ function CheckoutForm() {
                   value={scheduledTime}
                   onChange={(e) => setScheduledTime(e.target.value)}
                   min={new Date(Date.now() + 30 * 60000).toISOString().slice(0, 16)}
-                  className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
-                <p className="text-xs text-gray-500 mt-1">Must be at least 30 minutes from now</p>
+                <p className="text-xs text-charcoal/50 mt-1">Must be at least 30 minutes from now</p>
               </div>
             )}
           </div>
 
           {/* Order Summary */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-bold mb-4">Order Summary</h2>
+          <div className="bg-white rounded-2xl shadow-sm p-6">
+            <h2 className="text-xl font-extrabold text-charcoal mb-4">Order Summary</h2>
             <div className="space-y-2 mb-4">
               <div className="flex justify-between">
                 <span>Subtotal</span>
@@ -661,28 +859,60 @@ function CheckoutForm() {
               </div>
               <div className="flex justify-between">
                 <span>Delivery Fee</span>
-                <span>{formatCurrencyCompact(deliveryFee)}</span>
+                {freeDeliveryEligible && deliveryType === 'DELIVERY' ? (
+                  <span className="flex items-center gap-1">
+                    <span className="line-through text-gray-400">{formatCurrencyCompact(5000)}</span>
+                    <span className="text-teal-600 font-semibold">FREE</span>
+                    <span className="bg-teal-100 text-teal-700 text-[10px] px-1.5 py-0.5 rounded font-bold">PLUS</span>
+                  </span>
+                ) : (
+                  <span>{formatCurrencyCompact(deliveryFee)}</span>
+                )}
               </div>
               <div className="flex justify-between">
                 <span>Tax</span>
                 <span>{formatCurrencyCompact(tax)}</span>
               </div>
+              {expressFee > 0 && (
+                <div className="flex justify-between text-primary-500">
+                  <span>⚡ Express Fee</span>
+                  <span>+{formatCurrencyCompact(expressFee)}</span>
+                </div>
+              )}
               {promoDiscount > 0 && (
                 <div className="flex justify-between text-green-600">
                   <span>Discount</span>
                   <span>-{formatCurrencyCompact(promoDiscount)}</span>
                 </div>
               )}
+              {/* Gift Card Balance (Phase 1.2) */}
+              {giftCardBalance > 0 && (
+                <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={useGiftCard}
+                        onChange={(e) => setUseGiftCard(e.target.checked)}
+                        className="w-4 h-4 text-primary-500 rounded"
+                      />
+                      <span className="text-sm">Use gift card balance</span>
+                      <span className="text-xs text-gray-400">({formatCurrencyCompact(giftCardBalance)} available)</span>
+                    </span>
+                    {useGiftCard && <span className="text-green-600 font-medium">-{formatCurrencyCompact(giftCardApplied)}</span>}
+                  </label>
+                </div>
+              )}
               <div className="border-t pt-2 flex justify-between text-lg font-bold">
                 <span>Total</span>
-                <span className="text-primary-600">{formatCurrencyCompact(total)}</span>
+                <span className="text-primary-500">{formatCurrencyCompact(total)}</span>
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={submitting || (deliveryType === 'DELIVERY' && addresses.length === 0) || ((paymentMethod === 'CARD' || paymentMethod === 'UPI') && !stripe)}
-              className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              disabled={submitting || (deliveryType === 'DELIVERY' && addresses.length === 0)}
+              className="w-full bg-primary-500 text-white py-3 rounded-xl hover:bg-primary-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {submitting && <LoadingSpinner size="sm" />}
               {submitting

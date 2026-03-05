@@ -18,7 +18,15 @@ import java.util.UUID;
 public interface AddressRepository extends JpaRepository<Address, UUID> {
 
     /**
-     * Find all addresses for a user.
+     * Find all addresses for a user ordered by newest first.
+     *
+     * @param userId the user ID
+     * @return List of addresses ordered by newest first
+     */
+    List<Address> findByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    /**
+     * Find all addresses for a user (unordered).
      *
      * @param userId the user ID
      * @return List of addresses

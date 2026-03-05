@@ -30,6 +30,8 @@ export default function VendorMenuManagement({ vendor }: Props) {
     prepTimeMins: 15,
     category: '',
     imageUrl: '',
+    allergens: [],
+    dietaryTags: [],
   };
 
   const [form, setForm] = useState<MenuItemCreateRequest>(emptyForm);
@@ -65,6 +67,8 @@ export default function VendorMenuManagement({ vendor }: Props) {
       prepTimeMins: item.prepTimeMins,
       category: item.category || '',
       imageUrl: item.imageUrl || '',
+      allergens: item.allergens || [],
+      dietaryTags: item.dietaryTags || [],
     });
     setShowForm(true);
   };
@@ -250,6 +254,44 @@ export default function VendorMenuManagement({ vendor }: Props) {
                   <label htmlFor="available" className="text-sm text-gray-700">
                     Available for ordering
                   </label>
+                </div>
+
+                {/* Allergens multi-select (Phase 1.3) */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Allergens</label>
+                  <div className="flex flex-wrap gap-2">
+                    {['GLUTEN', 'DAIRY', 'NUTS', 'EGGS', 'SOY', 'FISH', 'SHELLFISH', 'SESAME', 'CELERY', 'MUSTARD', 'LUPIN', 'MOLLUSCS'].map(a => (
+                      <label key={a} className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs cursor-pointer border transition-colors ${
+                        (form.allergens || []).includes(a) ? 'bg-red-50 border-red-300 text-red-700' : 'bg-gray-50 border-gray-200 text-gray-600 hover:border-red-200'
+                      }`}>
+                        <input type="checkbox" className="sr-only" checked={(form.allergens || []).includes(a)}
+                          onChange={(e) => {
+                            const current = form.allergens || [];
+                            setForm({ ...form, allergens: e.target.checked ? [...current, a] : current.filter(x => x !== a) });
+                          }} />
+                        {a.charAt(0) + a.slice(1).toLowerCase()}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Dietary tags multi-select (Phase 1.3) */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Dietary Tags</label>
+                  <div className="flex flex-wrap gap-2">
+                    {['VEGAN', 'VEGETARIAN', 'HALAL', 'GLUTEN_FREE', 'DAIRY_FREE', 'NUT_FREE', 'KETO', 'LOW_CALORIE'].map(t => (
+                      <label key={t} className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs cursor-pointer border transition-colors ${
+                        (form.dietaryTags || []).includes(t) ? 'bg-green-50 border-green-300 text-green-700' : 'bg-gray-50 border-gray-200 text-gray-600 hover:border-green-200'
+                      }`}>
+                        <input type="checkbox" className="sr-only" checked={(form.dietaryTags || []).includes(t)}
+                          onChange={(e) => {
+                            const current = form.dietaryTags || [];
+                            setForm({ ...form, dietaryTags: e.target.checked ? [...current, t] : current.filter(x => x !== t) });
+                          }} />
+                        {t.replace(/_/g, ' ').charAt(0) + t.replace(/_/g, ' ').slice(1).toLowerCase()}
+                      </label>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex gap-3 pt-2">

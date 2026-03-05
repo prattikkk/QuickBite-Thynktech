@@ -9,6 +9,7 @@ import com.quickbite.users.entity.User;
 import com.quickbite.users.repository.UserRepository;
 import com.quickbite.vendors.entity.Vendor;
 import com.quickbite.vendors.repository.VendorRepository;
+import com.quickbite.vendors.repository.MenuItemRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class FavoriteServiceTest {
     @Mock private FavoriteRepository favoriteRepository;
     @Mock private UserRepository userRepository;
     @Mock private VendorRepository vendorRepository;
+    @Mock private MenuItemRepository menuItemRepository;
 
     private FavoriteService favoriteService;
 
@@ -44,7 +46,7 @@ class FavoriteServiceTest {
 
     @BeforeEach
     void setUp() {
-        favoriteService = new FavoriteService(favoriteRepository, userRepository, vendorRepository);
+        favoriteService = new FavoriteService(favoriteRepository, userRepository, vendorRepository, menuItemRepository);
 
         customerId = UUID.randomUUID();
         vendorId = UUID.randomUUID();

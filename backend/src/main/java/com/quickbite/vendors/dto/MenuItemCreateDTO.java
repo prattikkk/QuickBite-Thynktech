@@ -8,6 +8,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * DTO for creating or updating a menu item.
  */
@@ -33,4 +35,10 @@ public class MenuItemCreateDTO {
     private String category;
 
     private String imageUrl;
+
+    /** Allergens: GLUTEN, DAIRY, NUTS, EGGS, SOY, FISH, SHELLFISH, SESAME, CELERY, MUSTARD, LUPIN, MOLLUSCS */
+    private List<String> allergens;
+
+    /** Dietary tags: VEGAN, VEGETARIAN, HALAL, GLUTEN_FREE, DAIRY_FREE, NUT_FREE, KETO, LOW_CALORIE */
+    private List<String> dietaryTags;
 }

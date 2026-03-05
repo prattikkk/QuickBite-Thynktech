@@ -66,7 +66,6 @@ export default function Profile() {
     setExporting(true);
     try {
       const data = await userService.exportData();
-      // Download as JSON file
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -115,17 +114,17 @@ export default function Profile() {
   if (loading) {
     return (
       <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">My Profile</h1>
+    <div className="max-w-2xl mx-auto px-4 py-8 pb-20 md:pb-0">
+      <h1 className="text-2xl font-extrabold text-charcoal dark:text-white mb-6">My Profile</h1>
 
       {/* Profile Form */}
-      <form onSubmit={handleSave} className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-6 space-y-4">
+      <form onSubmit={handleSave} className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm p-6 mb-6 space-y-4">
         {/* Avatar section */}
         <div className="flex flex-col items-center pb-4 border-b border-gray-100 dark:border-gray-700">
           <div className="relative group cursor-pointer" onClick={() => avatarInputRef.current?.click()}>
@@ -136,8 +135,8 @@ export default function Profile() {
                 className="w-24 h-24 rounded-full object-cover border-4 border-primary-100"
               />
             ) : (
-              <div className="w-24 h-24 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center border-4 border-primary-200">
-                <span className="text-3xl font-bold text-primary-600 dark:text-primary-400">
+              <div className="w-24 h-24 rounded-full bg-primary-50 dark:bg-primary-900 flex items-center justify-center border-4 border-primary-200">
+                <span className="text-3xl font-bold text-primary-500 dark:text-primary-400">
                   {profile?.name?.charAt(0)?.toUpperCase() || '?'}
                 </span>
               </div>
@@ -153,7 +152,7 @@ export default function Profile() {
               )}
             </div>
           </div>
-          <p className="text-xs text-gray-400 mt-2">Click to change photo (JPEG/PNG, max 2 MB)</p>
+          <p className="text-xs text-charcoal/40 mt-2">Click to change photo (JPEG/PNG, max 2 MB)</p>
           <input
             ref={avatarInputRef}
             type="file"
@@ -164,14 +163,14 @@ export default function Profile() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
+          <label className="block text-sm font-medium text-charcoal/80 dark:text-gray-300 mb-1">Email</label>
           <input
             type="email"
             value={profile?.email || ''}
             disabled
-            className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-500"
+            className="w-full px-4 py-3 border border-gray-200 rounded-xl bg-surface text-charcoal/50"
           />
-          <p className="text-xs text-gray-400 mt-1">Email cannot be changed</p>
+          <p className="text-xs text-charcoal/40 mt-1">Email cannot be changed</p>
           {profile && (
             <div className="mt-2 flex items-center gap-2">
               {profile.emailVerified ? (
@@ -203,7 +202,7 @@ export default function Profile() {
                       }
                     }}
                     disabled={resendingVerification}
-                    className="text-xs text-primary-600 hover:text-primary-700 font-medium underline disabled:opacity-50"
+                    className="text-xs text-primary-500 hover:text-primary-600 font-medium underline disabled:opacity-50"
                   >
                     {resendingVerification ? 'Sending…' : 'Resend verification'}
                   </button>
@@ -214,37 +213,37 @@ export default function Profile() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
+          <label className="block text-sm font-medium text-charcoal/80 mb-1">Name</label>
           <input
             type="text"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-primary-500 focus:border-primary-500"
             required
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+          <label className="block text-sm font-medium text-charcoal/80 mb-1">Phone</label>
           <input
             type="tel"
             value={form.phone}
             onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+            className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-primary-500 focus:border-primary-500"
             placeholder="(optional)"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-          <span className="inline-block px-2 py-1 text-xs font-medium bg-primary-100 text-primary-700 rounded">
+          <label className="block text-sm font-medium text-charcoal/80 mb-1">Role</label>
+          <span className="inline-block px-2 py-1 text-xs font-medium bg-primary-50 text-primary-600 rounded-xl">
             {profile?.role}
           </span>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Member since</label>
-          <span className="text-sm text-gray-600">
+          <label className="block text-sm font-medium text-charcoal/80 mb-1">Member since</label>
+          <span className="text-sm text-charcoal/60">
             {profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString() : '—'}
           </span>
         </div>
@@ -252,31 +251,31 @@ export default function Profile() {
         <button
           type="submit"
           disabled={saving}
-          className="w-full bg-primary-600 text-white py-2 px-4 rounded-md hover:bg-primary-700 disabled:opacity-50"
+          className="w-full bg-primary-500 text-white py-3 px-4 rounded-xl hover:bg-primary-600 disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save Changes'}
         </button>
       </form>
 
       {/* Data & Privacy */}
-      <div className="bg-white rounded-lg shadow p-6 space-y-4">
-        <h2 className="text-lg font-semibold text-gray-900">Data & Privacy</h2>
+      <div className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
+        <h2 className="text-lg font-semibold text-charcoal">Data & Privacy</h2>
 
         <button
           onClick={handleExport}
           disabled={exporting}
-          className="w-full text-left px-4 py-3 border border-gray-200 rounded-md hover:bg-gray-50 flex justify-between items-center"
+          className="w-full text-left px-4 py-3 border border-gray-200 rounded-xl hover:bg-surface flex justify-between items-center"
         >
           <div>
-            <p className="font-medium text-gray-900">Export my data</p>
-            <p className="text-sm text-gray-500">Download all your personal data as JSON</p>
+            <p className="font-medium text-charcoal">Export my data</p>
+            <p className="text-sm text-charcoal/50">Download all your personal data as JSON</p>
           </div>
-          <span className="text-primary-600 text-sm">{exporting ? 'Exporting…' : 'Download'}</span>
+          <span className="text-primary-500 text-sm">{exporting ? 'Exporting…' : 'Download'}</span>
         </button>
 
         <button
           onClick={() => setShowDeleteConfirm(true)}
-          className="w-full text-left px-4 py-3 border border-red-200 rounded-md hover:bg-red-50 flex justify-between items-center"
+          className="w-full text-left px-4 py-3 border border-red-200 rounded-xl hover:bg-red-50 flex justify-between items-center"
         >
           <div>
             <p className="font-medium text-red-700">Delete my account</p>
@@ -286,7 +285,7 @@ export default function Profile() {
         </button>
 
         {showDeleteConfirm && (
-          <div className="bg-red-50 border border-red-200 rounded-md p-4">
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4">
             <p className="text-sm text-red-700 mb-3">
               This action is irreversible. Your account will be deactivated and all personal data anonymized.
             </p>
@@ -294,13 +293,13 @@ export default function Profile() {
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50 text-sm"
+                className="px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-700 disabled:opacity-50 text-sm"
               >
                 {deleting ? 'Deleting…' : 'Yes, delete my account'}
               </button>
               <button
                 onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 text-sm"
+                className="px-4 py-3 bg-gray-200 text-charcoal/80 rounded-xl hover:bg-gray-300 text-sm"
               >
                 Cancel
               </button>

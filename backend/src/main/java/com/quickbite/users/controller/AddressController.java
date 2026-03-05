@@ -48,7 +48,7 @@ public class AddressController {
         UUID userId = extractUserId(authentication);
         log.info("Getting addresses for user: {}", userId);
 
-        List<Address> addresses = addressRepository.findByUserId(userId);
+        List<Address> addresses = addressRepository.findByUserIdOrderByCreatedAtDesc(userId);
         List<Map<String, Object>> dtos = addresses.stream()
                 .map(this::toDTO)
                 .collect(Collectors.toList());
@@ -202,17 +202,18 @@ public class AddressController {
     }
 
     private Map<String, Object> toDTO(Address a) {
-        return Map.of(
-                "id", a.getId().toString(),
-                "line1", a.getLine1() != null ? a.getLine1() : "",
-                "line2", a.getLine2() != null ? a.getLine2() : "",
-                "city", a.getCity() != null ? a.getCity() : "",
-                "state", a.getState() != null ? a.getState() : "",
-                "postal", a.getPostal() != null ? a.getPostal() : "",
-                "country", a.getCountry() != null ? a.getCountry() : "India",
-                "lat", a.getLat() != null ? a.getLat() : 0,
-                "lng", a.getLng() != null ? a.getLng() : 0
-        );
+        Map<String, Object> map = new java.util.LinkedHashMap<>();
+        map.put("id", a.getId().toString());
+        map.put("line1", a.getLine1() != null ? a.getLine1() : "");
+        map.put("line2", a.getLine2() != null ? a.getLine2() : "");
+        map.put("city", a.getCity() != null ? a.getCity() : "");
+        map.put("state", a.getState() != null ? a.getState() : "");
+        map.put("postal", a.getPostal() != null ? a.getPostal() : "");
+        map.put("country", a.getCountry() != null ? a.getCountry() : "India");
+        map.put("lat", a.getLat() != null ? a.getLat() : 0);
+        map.put("lng", a.getLng() != null ? a.getLng() : 0);
+        map.put("createdAt", a.getCreatedAt() != null ? a.getCreatedAt().toString() : null);
+        return map;
     }
 
     private UUID extractUserId(Authentication auth) {

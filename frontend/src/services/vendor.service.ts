@@ -103,9 +103,8 @@ export const vendorService = {
 
   /** GET /api/drivers/online — list online drivers for vendor runner assignment */
   getOnlineDrivers: async (): Promise<Array<{ driverId: string; name: string; vehicleType: string; licensePlate: string | null }>> => {
-    const response = await api.get<any, any>('/drivers/online');
-    const data = response?.data ?? response;
-    return Array.isArray(data) ? data : [];
+    const res = await api.get<any, any>('/drivers/online');
+    return Array.isArray(res) ? res : [];
   },
 
   /** POST /api/orders/{id}/vendor/assign-driver — vendor assigns a runner */
@@ -115,9 +114,33 @@ export const vendorService = {
 
   /** Get scheduled orders for a vendor */
   getScheduledOrders: async (vendorId: string): Promise<any[]> => {
-    const response = await api.get<any, any>(`/vendors/${vendorId}/scheduled-orders`);
-    const data = response?.data ?? response;
-    return Array.isArray(data) ? data : data?.content || [];
+    const res = await api.get<any, any>(`/vendors/${vendorId}/scheduled-orders`);
+    return Array.isArray(res) ? res : res?.content || [];
+  },
+
+  // ── Phase 1 new endpoints ──────────────────────────────────────────
+
+  /** GET /api/vendors/{vendorId}/menu/popular — popular items */
+  getPopularItems: async (vendorId: string, limit = 10): Promise<any[]> => {
+    const res = await api.get<any, any>(`/vendors/${vendorId}/menu/popular`, { params: { limit } });
+    return Array.isArray(res) ? res : [];
+  },
+
+  /** GET /api/vendors/{vendorId}/menu/filter?dietaryTag=VEGAN — dietary filter */
+  filterMenuByDietary: async (vendorId: string, dietaryTag: string): Promise<any[]> => {
+    const res = await api.get<any, any>(`/vendors/${vendorId}/menu/filter`, { params: { dietaryTag } });
+    return Array.isArray(res) ? res : [];
+  },
+
+  /** GET /api/vendors/{vendorId}/pickup-slots — available pickup time slots */
+  getPickupSlots: async (vendorId: string, date?: string): Promise<any[]> => {
+    const res = await api.get<any, any>(`/vendors/${vendorId}/pickup-slots`, { params: date ? { date } : {} });
+    return Array.isArray(res) ? res : [];
+  },
+
+  /** GET /api/vendors/type/{vendorType} — filter by RESTAURANT | GROCERY | SHOP | CAFE */
+  getByVendorType: async (vendorType: string, params?: PageRequest): Promise<VendorListResponse> => {
+    return api.get<any, VendorListResponse>(`/vendors/type/${vendorType}`, { params });
   },
 };
 

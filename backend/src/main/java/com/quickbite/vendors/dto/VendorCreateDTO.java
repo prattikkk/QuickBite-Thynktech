@@ -25,4 +25,8 @@ public class VendorCreateDTO {
     private Map<String, String> openHours;
 
     private BigDecimal deliveryRadiusKm;
+
+    private String imageUrl;
+
+    private String cuisineType;
 }

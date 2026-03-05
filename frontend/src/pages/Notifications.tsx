@@ -101,18 +101,18 @@ export default function Notifications() {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
+    <div className="max-w-2xl mx-auto px-4 py-8 pb-20 md:pb-0">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="text-2xl font-extrabold text-charcoal">Notifications</h1>
+          <p className="text-sm text-charcoal/50 mt-1">
             {totalElements} total{unreadCount > 0 && ` · ${unreadCount} unread on this page`}
           </p>
         </div>
         {unreadCount > 0 && (
           <button
             onClick={handleMarkAllRead}
-            className="text-sm text-primary-600 hover:text-primary-700 font-medium"
+            className="text-sm text-primary-500 hover:text-primary-600 font-medium"
           >
             Mark all as read
           </button>
@@ -121,23 +121,23 @@ export default function Notifications() {
 
       {loading ? (
         <div className="flex justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
         </div>
       ) : notifications.length === 0 ? (
-        <div className="text-center py-12 bg-white rounded-lg shadow">
+        <div className="text-center py-12 bg-white rounded-2xl shadow-sm">
           <svg className="mx-auto h-12 w-12 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
               d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
           </svg>
-          <p className="text-gray-500">No notifications yet</p>
+          <p className="text-charcoal/50">No notifications yet</p>
         </div>
       ) : (
-        <div className="bg-white rounded-lg shadow divide-y">
+        <div className="bg-white rounded-2xl shadow-sm divide-y">
           {notifications.map((n) => (
             <button
               key={n.id}
               onClick={() => handleClick(n)}
-              className={`w-full text-left px-4 py-4 hover:bg-gray-50 transition-colors flex items-start gap-3 ${
+              className={`w-full text-left px-4 py-4 hover:bg-surface transition-colors flex items-start gap-3 ${
                 !n.isRead ? 'bg-primary-50/50' : ''
               }`}
             >
@@ -147,13 +147,13 @@ export default function Notifications() {
                   {!n.isRead && (
                     <span className="w-2 h-2 bg-primary-500 rounded-full flex-shrink-0" />
                   )}
-                  <p className="text-sm font-medium text-gray-900">{n.title}</p>
+                  <p className="text-sm font-medium text-charcoal">{n.title}</p>
                 </div>
-                <p className="text-sm text-gray-600 mt-0.5">{n.message}</p>
-                <p className="text-xs text-gray-400 mt-1">{timeAgo(n.createdAt)}</p>
+                <p className="text-sm text-charcoal/60 mt-0.5">{n.message}</p>
+                <p className="text-xs text-charcoal/40 mt-1">{timeAgo(n.createdAt)}</p>
               </div>
               {n.refId && (
-                <svg className="w-4 h-4 text-gray-400 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-charcoal/40 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                 </svg>
               )}
@@ -168,17 +168,17 @@ export default function Notifications() {
           <button
             onClick={() => load(page - 1)}
             disabled={page === 0}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 text-sm font-medium text-charcoal/80 bg-white border rounded-xl hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed"
           >
             ← Previous
           </button>
-          <span className="text-sm text-gray-500">
+          <span className="text-sm text-charcoal/50">
             Page {page + 1} of {totalPages}
           </span>
           <button
             onClick={() => load(page + 1)}
             disabled={page >= totalPages - 1}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 text-sm font-medium text-charcoal/80 bg-white border rounded-xl hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Next →
           </button>

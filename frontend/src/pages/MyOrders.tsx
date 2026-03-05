@@ -70,16 +70,26 @@ export default function MyOrders() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
+    <div className="min-h-screen bg-surface py-8 pb-20 md:pb-0">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">My Orders</h1>
+        <h1 className="text-3xl font-extrabold text-charcoal mb-4">My Orders</h1>
+
+        {/* Quick links to group & recurring orders */}
+        <div className="flex gap-3 mb-6">
+          <Link
+            to="/recurring-orders"
+            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 rounded-xl hover:border-primary-300 transition-colors text-sm font-medium text-charcoal"
+          >
+            <span>🔄</span> Recurring Orders
+          </Link>
+        </div>
 
         {orders.length === 0 ? (
-          <div className="bg-white rounded-lg shadow-md p-12 text-center">
-            <p className="text-gray-600 mb-4">No orders yet</p>
+          <div className="bg-white rounded-2xl shadow-sm p-12 text-center">
+            <p className="text-charcoal/60 mb-4">No orders yet</p>
             <Link
               to="/vendors"
-              className="inline-block px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+              className="inline-block px-6 py-3 bg-primary-500 text-white rounded-2xl hover:bg-primary-600 transition-colors"
             >
               Browse Restaurants
             </Link>
@@ -90,19 +100,19 @@ export default function MyOrders() {
               <Link
                 key={order.id}
                 to={`/orders/${order.id}`}
-                className="block bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition-shadow"
+                className="block bg-white rounded-2xl shadow-sm p-6 hover:shadow-lg transition-shadow"
               >
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <h3 className="text-lg font-bold text-gray-900">
+                    <h3 className="text-lg font-bold text-charcoal">
                       Order #{order.orderNumber || order.id.substring(0, 8).toUpperCase()}
                     </h3>
-                    <p className="text-sm text-gray-600">{order.vendorName}</p>
-                    <p className="text-xs text-gray-500 mt-1">{formatDateTime(order.createdAt)}</p>
+                    <p className="text-sm text-charcoal/60">{order.vendorName}</p>
+                    <p className="text-xs text-charcoal/50 mt-1">{formatDateTime(order.createdAt)}</p>
                   </div>
                   <span
                     className={`px-3 py-1 rounded-full text-sm font-medium ${
-                      STATUS_COLORS[order.status] || 'bg-gray-100 text-gray-800'
+                      STATUS_COLORS[order.status] || 'bg-gray-100 text-charcoal'
                     }`}
                   >
                     {order.status}
@@ -111,7 +121,7 @@ export default function MyOrders() {
 
                 {/* Scheduled order indicator */}
                 {order.scheduledTime && (
-                  <div className="flex items-center gap-1.5 mt-2 text-sm text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-lg w-fit ml-auto">
+                  <div className="flex items-center gap-1.5 mt-2 text-sm text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-2xl w-fit ml-auto">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
@@ -121,13 +131,13 @@ export default function MyOrders() {
 
                 {/* Refund status */}
                 {order.refundStatus && (
-                  <div className="mt-2 text-sm px-3 py-1 bg-purple-50 text-purple-700 rounded-lg w-fit ml-auto">
+                  <div className="mt-2 text-sm px-3 py-1 bg-purple-50 text-purple-700 rounded-2xl w-fit ml-auto">
                     {order.refundStatus === 'REFUNDED' ? '💰 Refunded' : order.refundStatus}
                   </div>
                 )}
 
                 <div className="flex justify-between items-center pt-3 border-t">
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-charcoal/60">
                     {order.items.length} item{order.items.length !== 1 ? 's' : ''}
                   </p>
                   <div className="flex items-center gap-3">
@@ -135,12 +145,12 @@ export default function MyOrders() {
                       <button
                         onClick={(e) => handleReorder(e, order.id)}
                         disabled={reordering === order.id}
-                        className="px-3 py-1 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors"
+                        className="px-3 py-1 text-sm bg-primary-500 text-white rounded-2xl hover:bg-primary-600 disabled:opacity-50 transition-colors"
                       >
                         {reordering === order.id ? 'Reordering...' : 'Reorder'}
                       </button>
                     )}
-                    <p className="text-lg font-bold text-primary-600">
+                    <p className="text-lg font-bold text-primary-500">
                       {formatCurrencyCompact(order.totalCents)}
                     </p>
                   </div>

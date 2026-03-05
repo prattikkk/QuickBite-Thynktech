@@ -6,7 +6,9 @@ import com.quickbite.orders.driver.DriverAssignmentService;
 import com.quickbite.orders.dto.OrderCreateDTO;
 import com.quickbite.orders.dto.OrderResponseDTO;
 import com.quickbite.orders.dto.StatusUpdateDTO;
+import com.quickbite.orders.entity.DeliveryPriority;
 import com.quickbite.orders.entity.DeliveryType;
+import com.quickbite.orders.entity.DropOffPreference;
 import com.quickbite.orders.entity.Order;
 import com.quickbite.orders.entity.OrderItem;
 import com.quickbite.orders.entity.OrderStatus;
@@ -200,6 +202,7 @@ public class OrderService {
                     .quantity(itemDto.getQuantity())
                     .priceCents(menuItem.getPriceCents()) // Snapshot price
                     .specialInstructions(itemDto.getSpecialInstructions())
+                    .itemNote(itemDto.getItemNote()) // Phase 3.6
                     .build();
 
             orderItems.add(orderItem);
@@ -216,8 +219,22 @@ public class OrderService {
         }
         long effectiveDeliveryFee = deliveryTypeEnum == DeliveryType.PICKUP ? 0L : deliveryFeeCents;
 
+        // 5a-p3. Express delivery surcharge (Phase 3.5)
+        long expressFeeCents = 0L;
+        DeliveryPriority deliveryPriority = DeliveryPriority.STANDARD;
+        if (dto.getDeliveryPriority() != null) {
+            try {
+                deliveryPriority = DeliveryPriority.valueOf(dto.getDeliveryPriority().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                log.warn("Invalid delivery priority '{}', defaulting to STANDARD", dto.getDeliveryPriority());
+            }
+        }
+        if (deliveryPriority == DeliveryPriority.EXPRESS && deliveryTypeEnum != DeliveryType.PICKUP) {
+            expressFeeCents = 3000L; // ₹30 express surcharge
+        }
+
         long taxCents = Math.round(subtotalCents * taxRate);
-        long totalCents = subtotalCents + taxCents + effectiveDeliveryFee;
+        long totalCents = subtotalCents + taxCents + effectiveDeliveryFee + expressFeeCents;
 
         // 5b. Fraud velocity checks
         OrderFraudService.FraudCheckResult fraudCheck = orderFraudService.checkOrderCreation(customerId, totalCents);
@@ -256,6 +273,11 @@ public class OrderService {
                 .paymentStatus(PaymentStatus.PENDING)
                 .scheduledTime(dto.getScheduledTime() != null ? dto.getScheduledTime().atOffset(ZoneOffset.UTC) : OffsetDateTime.now())
                 .specialInstructions(dto.getSpecialInstructions())
+                // Phase 3 fields
+                .deliveryInstructions(dto.getDeliveryInstructions())
+                .dropOffPreference(parseDropOffPreference(dto.getDropOffPreference()))
+                .deliveryPriority(deliveryPriority)
+                .expressFeeCents(expressFeeCents)
                 .build();
 
         // 6b. Calculate vendor commission
@@ -679,6 +701,16 @@ public class OrderService {
             case UPI -> PaymentMethod.UPI;
             case CASH_ON_DELIVERY -> PaymentMethod.CASH_ON_DELIVERY;
         };
+    }
+
+    /** Parse drop-off preference string, default MEET_AT_DOOR */
+    private DropOffPreference parseDropOffPreference(String value) {
+        if (value == null || value.isBlank()) return DropOffPreference.MEET_AT_DOOR;
+        try {
+            return DropOffPreference.valueOf(value.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return DropOffPreference.MEET_AT_DOOR;
+        }
     }
 
     private void notifyVendor(Order order) {

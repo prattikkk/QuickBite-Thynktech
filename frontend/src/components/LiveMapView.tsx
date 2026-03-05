@@ -1,29 +1,26 @@
 /**
  * LiveMapView — Interactive Mapbox GL map with live driver tracking.
- * Uses STOMP WebSocket to receive driver location updates in real time.
- * Falls back to polling GET /api/drivers/orders/{orderId}/location every 10s.
  *
- * Shows:
- *  • Full Mapbox GL interactive map with smooth transitions
- *  • Animated pulsing driver marker with heading
- *  • Vendor origin marker (restaurant icon)
- *  • Delivery destination marker (red pin)
- *  • Route line between vendor → driver → destination
- *  • Distance badge (haversine km/m)
- *  • Live GPS status indicator
+ * Enhanced with:
+ *  • Smooth driver marker animation (requestAnimationFrame lerp)
+ *  • Driver heading rotation using bearingTo()
+ *  • Recenter / follow-driver floating button
+ *  • Dark mode map style toggle
+ *  • Rider-nearby browser notification (500m threshold)
+ *  • Multi-stop route: vendor → driver → delivery
+ *  • Order status timeline overlay
+ *  • Traffic layer toggle
+ *  • Arrival detection with animation
+ *  • Distance badge with live ETA
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import api from '../services/api';
-import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { haversineKm, fetchRoute, formatDistance } from '../utils/geo';
-
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
-
-mapboxgl.accessToken = MAPBOX_TOKEN;
+import { mapboxgl, MAP_STYLES, ARRIVAL_THRESHOLD_KM, NEARBY_THRESHOLD_KM } from '../utils/mapbox';
+import { haversineKm, bearingTo, fetchRoute, formatDistance } from '../utils/geo';
 
 interface ExtraMarker {
   lat: number;
@@ -55,10 +52,50 @@ interface LiveMapViewProps {
   fetchSteps?: boolean;
   /** Show traffic layer toggle */
   showTrafficToggle?: boolean;
+  /** Order status for timeline overlay */
+  orderStatus?: string;
 }
 
 const USE_WEBSOCKET = import.meta.env.VITE_USE_WEBSOCKET === 'true';
 const WS_URL = import.meta.env.VITE_WS_URL || 'http://localhost:8080/ws';
+
+// ── Smooth marker animation helper ─────────────────────────────────
+function animateMarkerTo(
+  marker: mapboxgl.Marker,
+  targetLng: number,
+  targetLat: number,
+  duration = 1000,
+) {
+  const start = marker.getLngLat();
+  const startTime = performance.now();
+
+  function animate(now: number) {
+    const elapsed = now - startTime;
+    const t = Math.min(elapsed / duration, 1);
+    // Ease-out cubic for smooth deceleration
+    const ease = 1 - Math.pow(1 - t, 3);
+
+    const lng = start.lng + (targetLng - start.lng) * ease;
+    const lat = start.lat + (targetLat - start.lat) * ease;
+    marker.setLngLat([lng, lat]);
+
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// ── Persistent dark mode preference ────────────────────────────────
+const DARK_MODE_KEY = 'quickbite_map_dark';
+function getStoredDarkMode(): boolean {
+  try {
+    return localStorage.getItem(DARK_MODE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export default function LiveMapView({
   orderId,
@@ -74,21 +111,29 @@ export default function LiveMapView({
   extraMarkers = [],
   hideVendor = false,
   onRouteUpdate,
-  fetchSteps = false,
+  fetchSteps: _fetchSteps = false,
   showTrafficToggle = false,
+  orderStatus,
 }: LiveMapViewProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const driverMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const driverElRef = useRef<HTMLDivElement | null>(null);
   const clientRef = useRef<Client | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [trafficVisible, setTrafficVisible] = useState(false);
+  const [darkMode, setDarkMode] = useState(getStoredDarkMode);
+  const [followDriver, setFollowDriver] = useState(true);
+  const [userPanned, setUserPanned] = useState(false);
+  const [nearbyNotified, setNearbyNotified] = useState(false);
 
   const [driverPos, setDriverPos] = useState<{ lat: number; lng: number } | null>(
     initDriverLat != null && initDriverLng != null
       ? { lat: initDriverLat, lng: initDriverLng }
       : null,
   );
+  const prevDriverPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const [driverHeading, setDriverHeading] = useState<number | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [routeInfo, setRouteInfo] = useState<{ distanceKm: number; durationMin: number } | null>(null);
   const routeFetchRef = useRef<AbortController | null>(null);
@@ -97,8 +142,59 @@ export default function LiveMapView({
 
   // Stable callback for updating driver position
   const updateDriverPos = useCallback((lat: number, lng: number) => {
-    setDriverPos({ lat, lng });
+    setDriverPos((prev) => {
+      // Calculate heading from previous to new position
+      if (prev && (prev.lat !== lat || prev.lng !== lng)) {
+        const heading = bearingTo(prev.lat, prev.lng, lat, lng);
+        // Only update heading for meaningful movements (>5m)
+        const dist = haversineKm(prev.lat, prev.lng, lat, lng);
+        if (dist > 0.005) {
+          setDriverHeading(heading);
+        }
+        prevDriverPosRef.current = prev;
+      }
+      return { lat, lng };
+    });
   }, []);
+
+  // Track whether we ever got a driver position
+  const hasReceivedDriverPosRef = useRef(false);
+
+  // ── Dark mode persistence ─────────────────────────────────────────
+  useEffect(() => {
+    try {
+      localStorage.setItem(DARK_MODE_KEY, String(darkMode));
+    } catch { /* ignore */ }
+  }, [darkMode]);
+
+  // ── Rider-nearby browser notification ─────────────────────────────
+  useEffect(() => {
+    if (isDriverView || nearbyNotified || !driverPos || deliveryLat == null || deliveryLng == null) return;
+
+    const dist = haversineKm(driverPos.lat, driverPos.lng, deliveryLat, deliveryLng);
+    if (dist < NEARBY_THRESHOLD_KM && !nearbyNotified) {
+      setNearbyNotified(true);
+
+      // Request browser notification
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('🛵 Driver is nearby!', {
+          body: `Your driver is ${formatDistance(dist)} away. Get ready!`,
+          icon: '/icons/icon-192x192.svg',
+          tag: `nearby-${orderId}`,
+        });
+      } else if ('Notification' in window && Notification.permission !== 'denied') {
+        Notification.requestPermission().then((perm) => {
+          if (perm === 'granted') {
+            new Notification('🛵 Driver is nearby!', {
+              body: `Your driver is ${formatDistance(dist)} away. Get ready!`,
+              icon: '/icons/icon-192x192.svg',
+              tag: `nearby-${orderId}`,
+            });
+          }
+        });
+      }
+    }
+  }, [driverPos, deliveryLat, deliveryLng, isDriverView, nearbyNotified, orderId]);
 
   // ── Poll REST fallback ────────────────────────────────────────────
   const pollLocation = useCallback(async () => {
@@ -106,6 +202,7 @@ export default function LiveMapView({
       const response = await api.get<any, any>(`/drivers/orders/${orderId}/location`);
       const data = response?.data ?? response;
       if (data && data.lat != null && data.lng != null) {
+        hasReceivedDriverPosRef.current = true;
         updateDriverPos(Number(data.lat), Number(data.lng));
       }
     } catch {
@@ -124,6 +221,18 @@ export default function LiveMapView({
   useEffect(() => {
     if (!orderId || isDriverView) return;
 
+    let fastPollCount = 0;
+    const MAX_FAST_POLLS = 10;
+
+    const smartPoll = () => {
+      pollLocation();
+      fastPollCount++;
+      if (fastPollCount >= MAX_FAST_POLLS || hasReceivedDriverPosRef.current) {
+        if (pollRef.current) clearInterval(pollRef.current);
+        pollRef.current = setInterval(pollLocation, 8_000);
+      }
+    };
+
     if (USE_WEBSOCKET) {
       try {
         const token = localStorage.getItem('quickbite_token');
@@ -137,6 +246,7 @@ export default function LiveMapView({
             try {
               const payload = JSON.parse(msg.body);
               if (payload.lat != null && payload.lng != null) {
+                hasReceivedDriverPosRef.current = true;
                 updateDriverPos(payload.lat, payload.lng);
               }
             } catch { /* ignore */ }
@@ -145,31 +255,23 @@ export default function LiveMapView({
         client.activate();
         clientRef.current = client;
       } catch { /* ignore */ }
-
-      // Also poll as supplement
-      pollLocation();
-      pollRef.current = setInterval(pollLocation, 15_000);
-
-      return () => {
-        clientRef.current?.deactivate();
-        clientRef.current = null;
-        if (pollRef.current) clearInterval(pollRef.current);
-      };
-    } else {
-      pollLocation();
-      pollRef.current = setInterval(pollLocation, 10_000);
-      return () => {
-        if (pollRef.current) clearInterval(pollRef.current);
-      };
     }
-  }, [orderId, pollLocation, updateDriverPos]);
+
+    pollLocation();
+    pollRef.current = setInterval(smartPoll, 3_000);
+
+    return () => {
+      clientRef.current?.deactivate();
+      clientRef.current = null;
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [orderId, pollLocation, updateDriverPos, isDriverView]);
 
   // ── Initialize Mapbox map ─────────────────────────────────────────
   useEffect(() => {
     if (!mapContainer.current) return;
-    if (mapRef.current) return; // already initialized
+    if (mapRef.current) return;
 
-    // Determine center
     const centerLat = deliveryLat ?? vendorLat ?? 0;
     const centerLng = deliveryLng ?? vendorLng ?? 0;
 
@@ -177,7 +279,7 @@ export default function LiveMapView({
 
     const map = new mapboxgl.Map({
       container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
+      style: darkMode ? MAP_STYLES.dark : MAP_STYLES.streets,
       center: [centerLng, centerLat],
       zoom: 14,
       attributionControl: false,
@@ -185,6 +287,12 @@ export default function LiveMapView({
 
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left');
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+
+    // Detect user panning to show recenter button
+    map.on('dragstart', () => {
+      setUserPanned(true);
+      setFollowDriver(false);
+    });
 
     map.on('load', () => {
       setMapReady(true);
@@ -251,50 +359,52 @@ export default function LiveMapView({
           .addTo(map);
       }
 
-      // ── Add route line source ────────────────────────────────────
       // ── Add extra markers (runner map overview) ──────────────────
-      // (bounds will be populated below)
-      const extraMarkerRefs: mapboxgl.Marker[] = [];
       extraMarkers.forEach((em, idx) => {
-          const el = document.createElement('div');
-          const color = em.color || '#8B5CF6';
-          el.innerHTML = `
-            <div style="display:flex;flex-direction:column;align-items:center;">
-              <div style="background:${color};color:#fff;font-size:10px;font-weight:700;
-                padding:3px 8px;border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);
-                white-space:nowrap;">${em.label || `#${idx + 1}`}</div>
-              <div style="width:2px;height:6px;background:${color};margin-top:-1px;"></div>
-            </div>`;
-          extraMarkerRefs.push(
-            new mapboxgl.Marker({ element: el, anchor: 'bottom' })
-              .setLngLat([em.lng, em.lat])
-              .addTo(map)
-          );
+        const el = document.createElement('div');
+        const color = em.color || '#8B5CF6';
+        el.innerHTML = `
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="background:${color};color:#fff;font-size:10px;font-weight:700;
+              padding:3px 8px;border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);
+              white-space:nowrap;">${em.label || `#${idx + 1}`}</div>
+            <div style="width:2px;height:6px;background:${color};margin-top:-1px;"></div>
+          </div>`;
+        new mapboxgl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([em.lng, em.lat])
+          .addTo(map);
       });
 
+      // ── Route line sources ───────────────────────────────────────
       map.addSource('route', {
         type: 'geojson',
-        data: {
-          type: 'Feature',
-          geometry: { type: 'LineString', coordinates: [] },
-          properties: {},
-        },
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] }, properties: {} },
       });
       map.addLayer({
         id: 'route-line',
         type: 'line',
         source: 'route',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#3b82f6', 'line-width': 4, 'line-opacity': 0.8 },
+        paint: { 'line-color': '#2563eb', 'line-width': 5, 'line-opacity': 0.85 },
       });
-      // Dashed fallback layer (shown behind solid when road route is available)
+
+      // Multi-stop route: vendor → driver (dashed orange for pickup leg)
+      map.addSource('route-pickup', {
+        type: 'geojson',
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] }, properties: {} },
+      });
+      map.addLayer({
+        id: 'route-pickup-line',
+        type: 'line',
+        source: 'route-pickup',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#f97316', 'line-width': 4, 'line-dasharray': [2, 1], 'line-opacity': 0.7 },
+      });
+
+      // Dashed fallback layer
       map.addSource('route-fallback', {
         type: 'geojson',
-        data: {
-          type: 'Feature',
-          geometry: { type: 'LineString', coordinates: [] },
-          properties: {},
-        },
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] }, properties: {} },
       });
       map.addLayer({
         id: 'route-fallback-line',
@@ -320,10 +430,23 @@ export default function LiveMapView({
       map.remove();
       mapRef.current = null;
       driverMarkerRef.current = null;
+      driverElRef.current = null;
       setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deliveryLat, deliveryLng, vendorLat, vendorLng, vendorName]);
+
+  // ── Toggle dark mode style ────────────────────────────────────────
+  useEffect(() => {
+    if (!mapRef.current || !mapReady) return;
+    const currentStyle = mapRef.current.getStyle()?.sprite;
+    const isDark = typeof currentStyle === 'string' && currentStyle.includes('dark');
+    if (darkMode && !isDark) {
+      mapRef.current.setStyle(MAP_STYLES.dark);
+    } else if (!darkMode && isDark) {
+      mapRef.current.setStyle(MAP_STYLES.streets);
+    }
+  }, [darkMode, mapReady]);
 
   // ── Toggle traffic layer visibility ───────────────────────────────
   useEffect(() => {
@@ -347,12 +470,13 @@ export default function LiveMapView({
         <div style="position:relative;display:flex;align-items:center;justify-content:center;">
           <div class="driver-pulse-ring" style="position:absolute;width:44px;height:44px;
             border-radius:50%;background:rgba(59,130,246,0.25);animation:driverPulse 2s ease-out infinite;"></div>
-          <div style="width:32px;height:32px;background:#2563eb;border-radius:50%;border:3px solid #fff;
+          <div class="driver-icon-inner" style="width:32px;height:32px;background:#2563eb;border-radius:50%;border:3px solid #fff;
             box-shadow:0 2px 10px rgba(37,99,235,0.5);display:flex;align-items:center;justify-content:center;
-            z-index:1;position:relative;">
+            z-index:1;position:relative;transition:transform 0.5s ease;">
             <span style="font-size:16px">🛵</span>
           </div>
         </div>`;
+      driverElRef.current = driverEl;
 
       // Add CSS animation if not already present
       if (!document.getElementById('driver-pulse-css')) {
@@ -371,16 +495,35 @@ export default function LiveMapView({
         .setLngLat([driverPos.lng, driverPos.lat])
         .addTo(map);
     } else {
-      // Smooth update for marker position
-      driverMarkerRef.current.setLngLat([driverPos.lng, driverPos.lat]);
+      // ── Smooth animation to new position ─────────────────────────
+      animateMarkerTo(driverMarkerRef.current, driverPos.lng, driverPos.lat, 1000);
     }
 
-    // Update route line: vendor → driver → delivery (skip vendor if hideVendor)
-    // Use Mapbox Directions API for real road routes, throttled to every 10s
+    // ── Apply heading rotation to driver icon ──────────────────────
+    if (driverHeading != null && driverElRef.current) {
+      const inner = driverElRef.current.querySelector('.driver-icon-inner') as HTMLElement;
+      if (inner) {
+        inner.style.transform = `rotate(${driverHeading}deg)`;
+      }
+    }
+
+    // ── Multi-stop route: vendor → driver → delivery ───────────────
     const routeCoords: [number, number][] = [];
     if (vendorLat != null && vendorLng != null && !hideVendor) routeCoords.push([vendorLng, vendorLat]);
     routeCoords.push([driverPos.lng, driverPos.lat]);
     if (deliveryLat != null && deliveryLng != null) routeCoords.push([deliveryLng, deliveryLat]);
+
+    // Navigation route: driver → delivery
+    const navCoords: [number, number][] = [[driverPos.lng, driverPos.lat]];
+    if (deliveryLat != null && deliveryLng != null) navCoords.push([deliveryLng, deliveryLat]);
+
+    // Pickup leg: vendor → driver (if vendor visible)
+    const pickupCoords: [number, number][] = [];
+    if (vendorLat != null && vendorLng != null && !hideVendor) {
+      pickupCoords.push([vendorLng, vendorLat], [driverPos.lng, driverPos.lat]);
+    }
+
+    const isFirstRouteFetch = lastRouteFetchRef.current === 0;
 
     if (routeCoords.length >= 2) {
       // Always show dashed straight-line fallback immediately
@@ -393,15 +536,16 @@ export default function LiveMapView({
         });
       }
 
-      // Fetch real road route (throttled)
+      // Fetch real road route — immediate on first load, then throttled to 15s
       const now = Date.now();
-      if (now - lastRouteFetchRef.current > 10_000) {
+      if (isFirstRouteFetch || now - lastRouteFetchRef.current > 15_000) {
         lastRouteFetchRef.current = now;
         if (routeFetchRef.current) routeFetchRef.current.abort();
         const controller = new AbortController();
         routeFetchRef.current = controller;
 
-        fetchRoute(routeCoords, { overview: 'full', steps: fetchSteps, signal: controller.signal }).then((result) => {
+        const fetchCoords = navCoords.length >= 2 ? navCoords : routeCoords;
+        fetchRoute(fetchCoords, { overview: 'full', steps: true, signal: controller.signal }).then((result) => {
           if (result && result.coordinates.length > 0 && mapRef.current) {
             const routeSource = mapRef.current.getSource('route') as mapboxgl.GeoJSONSource | undefined;
             if (routeSource) {
@@ -419,28 +563,70 @@ export default function LiveMapView({
             });
           }
         });
+
+        // Also fetch pickup leg route (vendor → driver) for multi-stop visualization
+        if (pickupCoords.length >= 2) {
+          fetchRoute(pickupCoords, { overview: 'full', steps: false, signal: controller.signal }).then((result) => {
+            if (result && result.coordinates.length > 0 && mapRef.current) {
+              const pickupSource = mapRef.current.getSource('route-pickup') as mapboxgl.GeoJSONSource | undefined;
+              if (pickupSource) {
+                pickupSource.setData({
+                  type: 'Feature',
+                  geometry: { type: 'LineString', coordinates: result.coordinates },
+                  properties: {},
+                });
+              }
+            }
+          });
+        }
       }
     }
 
-    // Fit bounds to include driver
-    const bounds = new mapboxgl.LngLatBounds();
-    if (vendorLat != null && vendorLng != null && !hideVendor) bounds.extend([vendorLng, vendorLat]);
-    bounds.extend([driverPos.lng, driverPos.lat]);
-    if (deliveryLat != null && deliveryLng != null) bounds.extend([deliveryLng, deliveryLat]);
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds, { padding: 50, maxZoom: 16, duration: 1000 });
+    // Follow driver if enabled
+    if (followDriver && !userPanned) {
+      const bounds = new mapboxgl.LngLatBounds();
+      if (vendorLat != null && vendorLng != null && !hideVendor) bounds.extend([vendorLng, vendorLat]);
+      bounds.extend([driverPos.lng, driverPos.lat]);
+      if (deliveryLat != null && deliveryLng != null) bounds.extend([deliveryLng, deliveryLat]);
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 1000 });
+      }
+    } else if (isFirstRouteFetch) {
+      const bounds = new mapboxgl.LngLatBounds();
+      if (vendorLat != null && vendorLng != null && !hideVendor) bounds.extend([vendorLng, vendorLat]);
+      bounds.extend([driverPos.lng, driverPos.lat]);
+      if (deliveryLat != null && deliveryLng != null) bounds.extend([deliveryLng, deliveryLat]);
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 1000 });
+      }
     }
 
-    // Arrival detection: driver within 200m of delivery
+    // Arrival detection
     if (deliveryLat != null && deliveryLng != null) {
       const arrivalDist = haversineKm(driverPos.lat, driverPos.lng, deliveryLat, deliveryLng);
-      if (arrivalDist < 0.2 && !arrived) {
+      if (arrivalDist < ARRIVAL_THRESHOLD_KM && !arrived) {
         setArrived(true);
-      } else if (arrivalDist >= 0.3) {
+      } else if (arrivalDist >= ARRIVAL_THRESHOLD_KM + 0.1) {
         setArrived(false);
       }
     }
-  }, [driverPos, mapReady, vendorLat, vendorLng, deliveryLat, deliveryLng, hideVendor, arrived]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driverPos, driverHeading, mapReady, vendorLat, vendorLng, deliveryLat, deliveryLng, hideVendor, arrived, followDriver, userPanned]);
+
+  // ── Recenter handler ──────────────────────────────────────────────
+  const handleRecenter = useCallback(() => {
+    if (!mapRef.current) return;
+    setFollowDriver(true);
+    setUserPanned(false);
+
+    const bounds = new mapboxgl.LngLatBounds();
+    if (driverPos) bounds.extend([driverPos.lng, driverPos.lat]);
+    if (vendorLat != null && vendorLng != null && !hideVendor) bounds.extend([vendorLng, vendorLat]);
+    if (deliveryLat != null && deliveryLng != null) bounds.extend([deliveryLng, deliveryLat]);
+    if (!bounds.isEmpty()) {
+      mapRef.current.fitBounds(bounds, { padding: 50, maxZoom: 15, duration: 800 });
+    }
+  }, [driverPos, vendorLat, vendorLng, deliveryLat, deliveryLng, hideVendor]);
 
   // Distance badge — prefer road-based routeInfo, fallback to Haversine
   const distanceKm = routeInfo
@@ -497,6 +683,11 @@ export default function LiveMapView({
         )}
       </div>
 
+      {/* Order status timeline overlay */}
+      {orderStatus && !isDriverView && (
+        <OrderStatusTimeline status={orderStatus} />
+      )}
+
       {/* Arrival animation */}
       {arrived && (
         <div className="px-3 py-2 bg-green-500 text-white text-center text-sm font-bold animate-pulse border-b border-green-600">
@@ -504,9 +695,9 @@ export default function LiveMapView({
         </div>
       )}
 
-      {/* Map container with traffic toggle overlay */}
+      {/* Map container with overlays */}
       <div className="relative">
-        {/* Loading skeleton shown until map is ready */}
+        {/* Loading skeleton */}
         {!mapReady && (
           <div className="absolute inset-0 z-10 bg-gray-100 animate-pulse flex items-center justify-center" style={{ height: '300px' }}>
             <div className="flex flex-col items-center gap-2 text-gray-400">
@@ -517,18 +708,56 @@ export default function LiveMapView({
             </div>
           </div>
         )}
+
         <div ref={mapContainer} style={{ height: '300px', width: '100%' }} />
-        {showTrafficToggle && mapReady && (
+
+        {/* Control overlay — top-left */}
+        {mapReady && (
+          <div className="absolute top-2 left-2 z-10 flex flex-col gap-1.5">
+            {/* Traffic toggle */}
+            {showTrafficToggle && (
+              <button
+                onClick={() => setTrafficVisible((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium shadow-md transition-colors ${
+                  trafficVisible
+                    ? 'bg-green-600 text-white'
+                    : 'bg-white/90 text-gray-700 hover:bg-white'
+                }`}
+                title="Toggle traffic layer"
+              >
+                🚦 Traffic {trafficVisible ? 'ON' : 'OFF'}
+              </button>
+            )}
+
+            {/* Dark mode toggle */}
+            <button
+              onClick={() => setDarkMode((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium shadow-md transition-colors ${
+                darkMode
+                  ? 'bg-gray-800 text-yellow-300'
+                  : 'bg-white/90 text-gray-700 hover:bg-white'
+              }`}
+              title="Toggle dark mode"
+            >
+              {darkMode ? '☀️ Light' : '🌙 Dark'}
+            </button>
+          </div>
+        )}
+
+        {/* Recenter button — bottom-right */}
+        {mapReady && userPanned && driverPos && (
           <button
-            onClick={() => setTrafficVisible((v) => !v)}
-            className={`absolute top-2 left-2 z-10 px-2.5 py-1.5 rounded-lg text-xs font-medium shadow-md transition-colors ${
-              trafficVisible
-                ? 'bg-green-600 text-white'
-                : 'bg-white/90 text-gray-700 hover:bg-white'
-            }`}
-            title="Toggle traffic layer"
+            onClick={handleRecenter}
+            className="absolute bottom-3 right-3 z-10 bg-white/95 dark:bg-gray-800/95 text-primary-600 dark:text-primary-400 
+              px-3 py-2 rounded-full shadow-lg text-xs font-semibold flex items-center gap-1.5 
+              hover:bg-white dark:hover:bg-gray-700 transition-all border border-gray-200 dark:border-gray-600"
+            title="Re-center map on driver"
           >
-            🚦 Traffic {trafficVisible ? 'ON' : 'OFF'}
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Recenter
           </button>
         )}
       </div>
@@ -539,6 +768,64 @@ export default function LiveMapView({
           Delivering from <span className="font-medium text-gray-700 dark:text-gray-300">{vendorName}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Order Status Timeline Component ─────────────────────────────────
+function OrderStatusTimeline({ status }: { status: string }) {
+  const steps = [
+    { key: 'PLACED', label: 'Placed', icon: '📝' },
+    { key: 'ACCEPTED', label: 'Accepted', icon: '✅' },
+    { key: 'PREPARING', label: 'Preparing', icon: '👨‍🍳' },
+    { key: 'READY', label: 'Ready', icon: '📦' },
+    { key: 'PICKED_UP', label: 'Picked Up', icon: '🛵' },
+    { key: 'ENROUTE', label: 'On the Way', icon: '🚀' },
+    { key: 'DELIVERED', label: 'Delivered', icon: '🎉' },
+  ];
+
+  const effectiveStatus = status === 'ASSIGNED' ? 'READY' : status;
+  const currentIdx = steps.findIndex((s) => s.key === effectiveStatus);
+
+  if (currentIdx < 0 || ['CANCELLED', 'REJECTED'].includes(status)) return null;
+
+  return (
+    <div className="px-3 py-2.5 bg-white/95 dark:bg-gray-900/95 border-b border-gray-200 dark:border-gray-700">
+      <div className="flex items-center gap-1">
+        {steps.map((step, idx) => {
+          const isCompleted = idx < currentIdx;
+          const isCurrent = idx === currentIdx;
+          return (
+            <div key={step.key} className="flex items-center flex-1 min-w-0">
+              <div className="flex flex-col items-center w-full">
+                <div
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs transition-all ${
+                    isCompleted
+                      ? 'bg-green-500 text-white'
+                      : isCurrent
+                        ? 'bg-primary-500 text-white ring-2 ring-primary-200 scale-110'
+                        : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
+                  }`}
+                >
+                  {isCompleted ? '✓' : step.icon}
+                </div>
+                <span
+                  className={`text-[9px] mt-0.5 truncate w-full text-center leading-tight ${
+                    isCurrent ? 'font-bold text-primary-600 dark:text-primary-400' : isCompleted ? 'text-green-600' : 'text-gray-400 dark:text-gray-500'
+                  }`}
+                >
+                  {step.label}
+                </span>
+              </div>
+              {idx < steps.length - 1 && (
+                <div className={`h-0.5 flex-1 mx-0.5 rounded ${
+                  idx < currentIdx ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'
+                }`} />
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

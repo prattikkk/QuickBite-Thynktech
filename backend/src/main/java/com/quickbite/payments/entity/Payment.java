@@ -48,7 +48,7 @@ public class Payment {
     @Column(name = "provider_payment_id", length = 255)
     private String providerPaymentId;
 
-    /** Stripe PaymentIntent client_secret — returned to frontend to confirm payment. */
+    /** Razorpay Order ID — returned to frontend to open Razorpay checkout modal. */
     @Column(name = "client_secret", columnDefinition = "text")
     private String clientSecret;
 

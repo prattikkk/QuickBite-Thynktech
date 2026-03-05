@@ -3,8 +3,8 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import { vendorService } from '../services';
-import { OrderDTO, VendorDTO } from '../types';
+import { vendorService, offerService } from '../services';
+import { OrderDTO, VendorDTO, VendorOfferDTO } from '../types';
 import { LoadingSpinner } from '../components';
 import EmptyState from '../components/EmptyState';
 import { formatCurrencyCompact, formatDateTime } from '../utils';
@@ -15,7 +15,7 @@ import VendorProfile from './VendorProfile';
 import VendorAnalytics from '../components/VendorAnalytics';
 import InventoryManagement from '../components/InventoryManagement';
 
-type Tab = 'orders' | 'kds' | 'menu' | 'scheduled' | 'analytics' | 'inventory' | 'profile';
+type Tab = 'orders' | 'kds' | 'menu' | 'offers' | 'scheduled' | 'analytics' | 'inventory' | 'profile';
 
 // ── Canned stock messages ─────────────────────────────────────────────────
 const CANNED_MESSAGES = [
@@ -246,6 +246,7 @@ export default function VendorDashboard() {
     { key: 'orders', label: 'Orders', icon: '📋' },
     { key: 'kds', label: 'Kitchen', icon: '🍳' },
     { key: 'menu', label: 'Menu', icon: '🍽️' },
+    { key: 'offers', label: 'Offers', icon: '🏷️' },
     { key: 'scheduled', label: 'Scheduled', icon: '📅' },
     { key: 'analytics', label: 'Analytics', icon: '📊' },
     { key: 'inventory', label: 'Inventory', icon: '📦' },
@@ -336,6 +337,10 @@ export default function VendorDashboard() {
               Go to Profile
             </button>
           </div>
+        )}
+
+        {tab === 'offers' && vendor && (
+          <VendorOffersTab vendorId={vendor.id} />
         )}
 
         {tab === 'analytics' && vendor && (
@@ -807,6 +812,160 @@ function ScheduledOrdersTab({ vendorId }: { vendorId: string }) {
           </p>
         </div>
       ))}
+    </div>
+  );
+}
+
+/* ── VendorOffersTab — manage vendor's own offers (Phase 2.2) ── */
+function VendorOffersTab({ vendorId }: { vendorId: string }) {
+  const [offers, setOffers] = useState<VendorOfferDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [form, setForm] = useState({ title: '', discountPercent: 10, description: '', minOrderCents: 0, isActive: true });
+  const [saving, setSaving] = useState(false);
+  const { success, error: showError } = useToastStore();
+
+  useEffect(() => { loadOffers(); }, [vendorId]);
+
+  const loadOffers = async () => {
+    try {
+      setLoading(true);
+      const data = await offerService.getMyOffers();
+      setOffers(Array.isArray(data) ? data : []);
+    } catch { /* silent */ } finally { setLoading(false); }
+  };
+
+  const resetForm = () => {
+    setForm({ title: '', discountPercent: 10, description: '', minOrderCents: 0, isActive: true });
+    setEditId(null);
+    setShowForm(false);
+  };
+
+  const handleEdit = (offer: VendorOfferDTO) => {
+    setForm({
+      title: offer.title,
+      discountPercent: offer.discountPercent,
+      description: offer.description || '',
+      minOrderCents: offer.minOrderCents || 0,
+      isActive: offer.isActive !== false,
+    });
+    setEditId(offer.id);
+    setShowForm(true);
+  };
+
+  const handleSave = async () => {
+    if (!form.title.trim()) { showError('Title is required'); return; }
+    try {
+      setSaving(true);
+      if (editId) {
+        await offerService.update(editId, form);
+        success('Offer updated!');
+      } else {
+        await offerService.create(form);
+        success('Offer created!');
+      }
+      resetForm();
+      loadOffers();
+    } catch (err: any) {
+      showError(err?.message || 'Failed to save offer');
+    } finally { setSaving(false); }
+  };
+
+  const handleDelete = async (offerId: string) => {
+    if (!confirm('Delete this offer?')) return;
+    try {
+      await offerService.remove(offerId);
+      success('Offer deleted');
+      loadOffers();
+    } catch (err: any) {
+      showError(err?.message || 'Failed to delete offer');
+    }
+  };
+
+  if (loading) return <div className="flex justify-center py-12"><LoadingSpinner /></div>;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white">My Offers</h2>
+        <button
+          onClick={() => { resetForm(); setShowForm(true); }}
+          className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-semibold"
+        >
+          + New Offer
+        </button>
+      </div>
+
+      {/* Create/Edit Form */}
+      {showForm && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-md p-6 mb-6 space-y-4">
+          <h3 className="font-bold text-gray-900 dark:text-white">{editId ? 'Edit Offer' : 'New Offer'}</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Title *</label>
+              <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Discount %</label>
+              <input type="number" min={1} max={100} value={form.discountPercent} onChange={(e) => setForm({ ...form, discountPercent: +e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description</label>
+              <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Min Order (paise)</label>
+              <input type="number" min={0} value={form.minOrderCents} onChange={(e) => setForm({ ...form, minOrderCents: +e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+            </div>
+            <div className="flex items-center">
+              <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="rounded" />
+                Active
+              </label>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <button onClick={handleSave} disabled={saving} className="px-5 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-semibold disabled:opacity-50">
+              {saving ? 'Saving...' : editId ? 'Update' : 'Create'}
+            </button>
+            <button onClick={resetForm} className="px-5 py-2 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-300 text-sm">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {/* Offers list */}
+      {offers.length === 0 ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-md p-12 text-center">
+          <p className="text-gray-500 dark:text-gray-400">No offers yet. Create your first deal!</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {offers.map((offer) => (
+            <div key={offer.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-md p-5">
+              <div className="flex items-start justify-between mb-2">
+                <div>
+                  <h3 className="font-bold text-gray-900 dark:text-white">{offer.title}</h3>
+                  <span className="inline-block mt-1 bg-rose-100 text-rose-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                    {offer.discountPercent ?? 0}% OFF
+                  </span>
+                </div>
+                <span className={`text-xs font-semibold px-2 py-1 rounded-full ${offer.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                  {offer.isActive ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+              {offer.description && <p className="text-sm text-gray-500 dark:text-gray-400 mb-2">{offer.description}</p>}
+              {offer.minOrderCents != null && offer.minOrderCents > 0 && (
+                <p className="text-xs text-gray-400 mb-3">Min. order: ₹{(offer.minOrderCents / 100).toFixed(0)}</p>
+              )}
+              <div className="flex gap-2">
+                <button onClick={() => handleEdit(offer)} className="text-xs text-primary-600 hover:text-primary-700 font-semibold">Edit</button>
+                <button onClick={() => handleDelete(offer.id)} className="text-xs text-red-500 hover:text-red-600 font-semibold">Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

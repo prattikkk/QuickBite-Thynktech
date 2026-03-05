@@ -26,4 +26,7 @@ public class OrderItemDTO {
     private Integer quantity;
 
     private String specialInstructions;
+
+    /** Phase 3.6 — Per-item note (e.g. "No onions") */
+    private String itemNote;
 }

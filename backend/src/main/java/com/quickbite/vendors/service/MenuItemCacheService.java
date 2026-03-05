@@ -46,6 +46,11 @@ public class MenuItemCacheService {
                 .prepTimeMins(item.getPrepTimeMins())
                 .category(item.getCategory())
                 .imageUrl(item.getImageUrl())
+                .allergens(item.getAllergens())
+                .dietaryTags(item.getDietaryTags())
+                .orderCount(item.getOrderCount())
+                .isPopular(item.getIsPopular())
+                .isNew(item.getIsNew())
                 .createdAt(item.getCreatedAt())
                 .updatedAt(item.getUpdatedAt())
                 .build();

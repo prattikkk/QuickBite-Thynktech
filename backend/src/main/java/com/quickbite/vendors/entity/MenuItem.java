@@ -4,8 +4,11 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -56,6 +59,32 @@ public class MenuItem {
 
     @Column(name = "image_url", columnDefinition = "text")
     private String imageUrl;
+
+    // ── Phase 1: Allergens & Dietary Labels (1.3) ──
+    @Column(columnDefinition = "text[]")
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    private List<String> allergens;
+
+    @Column(name = "dietary_tags", columnDefinition = "text[]")
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    private List<String> dietaryTags;
+
+    // ── Phase 1: Popular & New Badges (1.4) ──
+    @Column(name = "order_count")
+    @Builder.Default
+    private Long orderCount = 0L;
+
+    @Column(name = "order_count_week")
+    @Builder.Default
+    private Long orderCountWeek = 0L;
+
+    @Column(name = "is_popular")
+    @Builder.Default
+    private Boolean isPopular = false;
+
+    @Column(name = "is_new")
+    @Builder.Default
+    private Boolean isNew = false;
 
     @CreationTimestamp
     @Column(name = "created_at", columnDefinition = "timestamptz", updatable = false)

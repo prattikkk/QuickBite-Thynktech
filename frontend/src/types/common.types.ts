@@ -42,4 +42,6 @@ export interface CartItem {
   priceCents: number;
   quantity: number;
   imageUrl?: string;
+  /** 3.6: Per-item note (e.g., "no onions", "extra spicy") */
+  itemNote?: string;
 }

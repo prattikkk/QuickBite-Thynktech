@@ -261,20 +261,22 @@ export default function DriverDashboard() {
             {/* GPS location indicator */}
             {isShiftActive && (
               <div className="flex items-center gap-1.5 text-xs">
-                {locationState.isTracking ? (
+                {locationState.isTracking && locationState.lat ? (
                   <>
                     <span className="relative flex h-3 w-3">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
                       <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500" />
                     </span>
                     <span className="text-green-700 font-medium">
-                      GPS Active{locationState.accuracy ? ` (±${Math.round(locationState.accuracy)}m)` : ''}
+                      {locationState.fallbackUsed === 'ip' || locationState.fallbackUsed === 'cached'
+                        ? `Approx. location${locationState.accuracy ? ` (±${Math.round(locationState.accuracy / 1000)}km)` : ''}`
+                        : `GPS Active${locationState.accuracy ? ` (±${Math.round(locationState.accuracy)}m)` : ''}`}
                     </span>
                   </>
                 ) : locationState.error ? (
                   <>
-                    <span className="h-3 w-3 rounded-full bg-red-500" />
-                    <span className="text-red-600 font-medium">{locationState.error}</span>
+                    <span className="h-3 w-3 rounded-full bg-orange-400 animate-pulse" />
+                    <span className="text-orange-600 font-medium">Locating…</span>
                   </>
                 ) : (
                   <>

@@ -116,8 +116,6 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           // State management + HTTP
           'vendor-data': ['zustand', 'axios'],
-          // UI utilities
-          'vendor-stripe': ['@stripe/stripe-js', '@stripe/react-stripe-js'],
         },
       },
     },
@@ -132,11 +130,20 @@ export default defineConfig({
       '/ws': {
         target: 'ws://localhost:8080',
         ws: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            const msg = (err as any).code || err.message || '';
+            if (/ECONNABORTED|ECONNRESET|ECONNREFUSED|EPIPE|CANCELLED/i.test(msg)) return;
+            console.error('[ws-proxy]', err.message);
+          });
+        },
       }
     }
   },
   preview: {
     port: 4173,
+    strictPort: true,
+    host: '0.0.0.0',
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
@@ -145,6 +152,13 @@ export default defineConfig({
       '/ws': {
         target: 'ws://localhost:8080',
         ws: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            const msg = (err as any).code || err.message || '';
+            if (/ECONNABORTED|ECONNRESET|ECONNREFUSED|EPIPE|CANCELLED/i.test(msg)) return;
+            console.error('[ws-proxy]', err.message);
+          });
+        },
       },
       '/uploads': {
         target: 'http://localhost:8080',

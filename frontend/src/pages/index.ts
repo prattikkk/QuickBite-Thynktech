@@ -19,3 +19,5 @@ export { default as Favorites } from './Favorites';
 export { default as Profile } from './Profile';
 export { default as Notifications } from './Notifications';
 export { default as Settings } from './Settings';
+export { default as GroupOrder } from './GroupOrder';
+export { default as RecurringOrders } from './RecurringOrders';

@@ -32,7 +32,11 @@ public class MapboxMapsService implements MapsService {
 
     public MapboxMapsService(@Value("${maps.mapbox.access-token}") String accessToken) {
         this.accessToken = accessToken;
-        log.info("[MapboxMaps] Initialized with access token: {}...{}", accessToken.substring(0, 6), accessToken.substring(accessToken.length() - 4));
+        if (accessToken != null && accessToken.length() > 10) {
+            log.info("[MapboxMaps] Initialized with access token: {}...{}", accessToken.substring(0, 6), accessToken.substring(accessToken.length() - 4));
+        } else {
+            log.warn("[MapboxMaps] Initialized with empty or short access token — API calls will fail");
+        }
     }
 
     @Override

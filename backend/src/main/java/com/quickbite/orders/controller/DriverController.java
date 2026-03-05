@@ -213,7 +213,7 @@ public class DriverController {
     @GetMapping("/delivery-history")
     @PreAuthorize("hasRole('DRIVER')")
     @Operation(summary = "Delivery history", description = "List past completed deliveries")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getDeliveryHistory(
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getDeliveryHistory(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Authentication auth) {
@@ -235,7 +235,7 @@ public class DriverController {
         result.put("totalElements", orders.getTotalElements());
         result.put("totalPages", orders.getTotalPages());
 
-        return ResponseEntity.ok(ApiResponse.success("Delivery history", list));
+        return ResponseEntity.ok(ApiResponse.success("Delivery history", result));
     }
 
     // ── Profile endpoints ────────────────────────────────────────────
@@ -338,7 +338,18 @@ public class DriverController {
                 m.put("lat", dp.getCurrentLat());
                 m.put("lng", dp.getCurrentLng());
                 m.put("driverId", driverId);
+                m.put("source", "profile");
                 return ResponseEntity.ok(ApiResponse.success("Driver location (profile)", m));
+            }
+            // Final fallback: use vendor (restaurant) coordinates so the customer
+            // sees the driver near the pickup point until real GPS arrives.
+            if (order.getVendor() != null && order.getVendor().getLat() != null && order.getVendor().getLng() != null) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("lat", order.getVendor().getLat());
+                m.put("lng", order.getVendor().getLng());
+                m.put("driverId", driverId);
+                m.put("source", "vendor_fallback");
+                return ResponseEntity.ok(ApiResponse.success("Driver location (vendor fallback)", m));
             }
             return ResponseEntity.ok(ApiResponse.success("Driver location not available", null));
         }
@@ -347,6 +358,7 @@ public class DriverController {
         m.put("lng", loc.getLng());
         m.put("driverId", driverId);
         m.put("recordedAt", loc.getRecordedAt());
+        m.put("source", "gps");
         return ResponseEntity.ok(ApiResponse.success("Driver location", m));
     }
 

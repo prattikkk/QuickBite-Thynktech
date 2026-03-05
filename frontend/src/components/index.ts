@@ -20,7 +20,6 @@ export { default as OfflineBanner } from './OfflineBanner';
 export { default as StarRating } from './StarRating';
 export { default as ReviewForm } from './ReviewForm';
 export { default as VendorReviews } from './VendorReviews';
-export { default as MapView } from './MapView';
 export { default as LiveMapView } from './LiveMapView';
 export { default as MapAddressPicker } from './MapAddressPicker';
 export { default as ConfirmDialog } from './ConfirmDialog';
@@ -28,3 +27,7 @@ export { default as Skeleton, SkeletonCard, SkeletonTable, SkeletonKpiCards } fr
 export { default as EmptyState } from './EmptyState';
 export { default as Breadcrumbs } from './Breadcrumbs';
 export { default as OptimizedImage } from './OptimizedImage';
+export { default as BottomTabBar } from './BottomTabBar';
+export { default as CuisineFilter } from './CuisineFilter';
+export { default as CartDrawer } from './CartDrawer';
+export { default as VendorConflictModal } from './VendorConflictModal';

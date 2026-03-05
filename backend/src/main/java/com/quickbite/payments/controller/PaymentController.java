@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -87,6 +88,29 @@ public class PaymentController {
         paymentService.refundPayment(request.getProviderPaymentId(), request.getAmountCents(), request.getReason());
         
         return ResponseEntity.ok(ApiResponse.success("Refund initiated successfully", null));
+    }
+
+    /**
+     * Verify Razorpay payment after frontend checkout.
+     * Frontend sends razorpay_payment_id, razorpay_order_id, razorpay_signature.
+     */
+    @PostMapping("/verify")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @Operation(summary = "Verify Razorpay payment", description = "Verify payment signature after Razorpay checkout")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ApiResponse<PaymentIntentResponse>> verifyPayment(@RequestBody Map<String, String> body) {
+        String razorpayPaymentId = body.get("razorpay_payment_id");
+        String razorpayOrderId = body.get("razorpay_order_id");
+        String razorpaySignature = body.get("razorpay_signature");
+
+        if (razorpayPaymentId == null || razorpayOrderId == null || razorpaySignature == null) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Missing required fields: razorpay_payment_id, razorpay_order_id, razorpay_signature"));
+        }
+
+        log.info("Verifying Razorpay payment: orderId={}", razorpayOrderId);
+        PaymentIntentResponse response = paymentService.verifyRazorpayPayment(razorpayPaymentId, razorpayOrderId, razorpaySignature);
+        return ResponseEntity.ok(ApiResponse.success("Payment verified successfully", response));
     }
 
     /**

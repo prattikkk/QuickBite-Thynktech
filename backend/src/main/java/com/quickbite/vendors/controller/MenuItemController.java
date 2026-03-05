@@ -95,6 +95,9 @@ public class MenuItemController {
                 .prepTimeMins(dto.getPrepTimeMins() != null ? dto.getPrepTimeMins() : 15)
                 .category(dto.getCategory())
                 .imageUrl(dto.getImageUrl())
+                .allergens(dto.getAllergens())
+                .dietaryTags(dto.getDietaryTags())
+                .isNew(true)
                 .build();
 
         item = menuItemRepository.save(item);
@@ -130,6 +133,8 @@ public class MenuItemController {
         if (dto.getPrepTimeMins() != null) item.setPrepTimeMins(dto.getPrepTimeMins());
         if (dto.getCategory() != null) item.setCategory(dto.getCategory());
         if (dto.getImageUrl() != null) item.setImageUrl(dto.getImageUrl());
+        if (dto.getAllergens() != null) item.setAllergens(dto.getAllergens());
+        if (dto.getDietaryTags() != null) item.setDietaryTags(dto.getDietaryTags());
 
         item = menuItemRepository.save(item);
         menuItemCacheService.evictMenuCaches();

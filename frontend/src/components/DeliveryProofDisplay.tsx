@@ -36,7 +36,7 @@ export default function DeliveryProofDisplay({ orderId }: Props) {
   const photoSrc = proof.photoUrl ? `${apiBase}${proof.photoUrl}` : null;
 
   return (
-    <div className="bg-green-50 border border-green-200 rounded-lg p-4 mt-4">
+    <div className="bg-green-50 border border-green-200 rounded-xl p-4 mt-4">
       <h4 className="text-sm font-semibold text-green-800 mb-3 flex items-center gap-2">
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -63,7 +63,7 @@ export default function DeliveryProofDisplay({ orderId }: Props) {
             <img
               src={photoSrc}
               alt="Delivery proof photo"
-              className="w-full max-w-xs h-32 object-cover rounded-lg cursor-pointer border hover:opacity-90 transition"
+              className="w-full max-w-xs h-32 object-cover rounded-xl cursor-pointer border hover:opacity-90 transition"
               onClick={() => setImageOpen(true)}
             />
           </div>
@@ -71,20 +71,20 @@ export default function DeliveryProofDisplay({ orderId }: Props) {
 
         {/* Notes */}
         {proof.notes && (
-          <p className="text-sm text-gray-700">
+          <p className="text-sm text-charcoal/80">
             <span className="font-medium">Notes:</span> {proof.notes}
           </p>
         )}
 
         {/* GPS location */}
         {proof.lat && proof.lng && (
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-charcoal/50">
             Delivered at: {Number(proof.lat).toFixed(6)}, {Number(proof.lng).toFixed(6)}
           </p>
         )}
 
         {/* Timestamp */}
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-charcoal/40">
           Submitted: {new Date(proof.submittedAt).toLocaleString()}
         </p>
       </div>
@@ -98,7 +98,7 @@ export default function DeliveryProofDisplay({ orderId }: Props) {
           <img
             src={photoSrc}
             alt="Delivery proof (full size)"
-            className="max-w-full max-h-full object-contain rounded-lg"
+            className="max-w-full max-h-full object-contain rounded-xl"
           />
         </div>
       )}

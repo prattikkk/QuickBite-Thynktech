@@ -131,11 +131,10 @@ export const orderService = {
    * POST /orders/validate-schedule
    */
   validateSchedule: async (scheduledTime: string, vendorId: string): Promise<{ valid: boolean; message: string }> => {
-    const response = await api.post<any, any>('/orders/validate-schedule', {
+    return api.post<any, any>('/orders/validate-schedule', {
       scheduledTime,
       vendorId,
     });
-    return response?.data ?? response;
   },
 
   /**

@@ -70,6 +70,14 @@ public class User {
     @Column(name = "account_locked_until", columnDefinition = "timestamptz")
     private OffsetDateTime accountLockedUntil;
 
+    @Column(name = "subscription_tier", length = 20)
+    @Builder.Default
+    private String subscriptionTier = "FREE";
+
+    @Column(name = "gift_card_balance_cents")
+    @Builder.Default
+    private Long giftCardBalanceCents = 0L;
+
     @CreationTimestamp
     @Column(name = "created_at", columnDefinition = "timestamptz", updatable = false)
     private OffsetDateTime createdAt;

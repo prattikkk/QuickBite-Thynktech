@@ -47,6 +47,13 @@ public class ContentTypeValidationFilter extends OncePerRequestFilter {
 
         // Only validate content-type for requests with a body
         if (METHODS_WITH_BODY.contains(method) && !isExcluded(path)) {
+            // Skip validation for bodyless requests (content-length 0 or absent)
+            int contentLength = request.getContentLength();
+            if (contentLength == 0 || (contentLength == -1 && request.getContentType() == null)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             String contentType = request.getContentType();
             
             if (contentType == null || contentType.isBlank()) {
